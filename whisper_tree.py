@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+import argparse
+import logging
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable, Set, List, Optional
+
+# 로깅 설정
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+from rich.text import Text
+from textual import on, work
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Header, Footer, Static, Tree, Select, Input, Switch, Label
+from textual.widgets.tree import TreeNode
+from textual.worker import Worker, get_current_worker
+
+VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm", ".m4v", ".mts", ".ts"}
+
+# Whisper 옵션 상수
+LANGUAGES = [
+    ("Korean", "Korean"), ("English", "English"), ("Japanese", "Japanese"),
+    ("Chinese", "Chinese"), ("Spanish", "Spanish"), ("French", "French"),
+    ("German", "German"), ("Italian", "Italian"), ("Portuguese", "Portuguese"),
+    ("Russian", "Russian"), ("Arabic", "Arabic"), ("Hindi", "Hindi"),
+]
+
+TASKS = [("transcribe", "transcribe"), ("translate", "translate")]
+
+FORMATS = [
+    ("txt", "txt"), ("srt", "srt"), ("vtt", "vtt"),
+    ("tsv", "tsv"), ("json", "json"), ("all", "all"),
+]
+
+
+def which_or_die(bin_name: str):
+    if shutil.which(bin_name) is None:
+        raise SystemExit(f"[ERROR] '{bin_name}' 가 PATH에 없습니다. 설치/경로를 확인하세요.")
+
+
+def run(cmd: list[str]) -> str:
+    """외부 명령어 실행 (보안: 민감 정보 노출 최소화)"""
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if p.returncode != 0:
+        # 보안: 전체 명령어 대신 실행 파일명만 표시
+        raise RuntimeError(
+            f"'{cmd[0]}' 실행 실패 (exit code: {p.returncode})"
+        )
+    return p.stdout
+
+
+def is_video(p: Path) -> bool:
+    return p.is_file() and p.suffix.lower() in VIDEO_EXTS
+
+
+def safe_name(s: str) -> str:
+    """파일명을 안전하게 변환 (경로 순회 방지)"""
+    # 상위 디렉토리 참조 제거
+    s = s.replace('..', '_')
+    # 허용된 문자만 유지
+    sanitized = re.sub(r"[^\w\-.]+", "_", s)
+    # 선행 점(숨김 파일) 제거
+    sanitized = sanitized.lstrip('.')
+    # 빈 문자열 방지
+    return sanitized or "unnamed"
+
+
+def is_safe_path(base: Path, target: Path) -> bool:
+    """target이 base 디렉토리 내에 있는지 검증 (symlink 공격 방지)"""
+    try:
+        resolved_base = base.resolve()
+        resolved_target = target.resolve()
+        return resolved_target.is_relative_to(resolved_base)
+    except (ValueError, OSError):
+        return False
+
+
+@dataclass
+class Config:
+    root: Path
+    out_dir: Path = Path("out").resolve()
+    language: str = "Korean"
+    task: str = "transcribe"
+    output_format: str = "txt"
+    keep_mp3: bool = False
+
+
+def extract_mp3(video: Path, mp3_path: Path):
+    cmd = ["ffmpeg", "-y", "-i", str(video), "-vn", "-q:a", "2", str(mp3_path)]
+    run(cmd)
+
+
+def whisper_transcribe(mp3_path: Path, out_dir: Path, language: str, task: str, output_format: str):
+    cmd = [
+        "whisper", str(mp3_path),
+        "--language", language,
+        "--task", task,
+        "--output_format", output_format,
+        "--output_dir", str(out_dir),
+    ]
+    run(cmd)
+
+
+def expand_selection_to_videos(selected_paths: Iterable[Path]) -> List[Path]:
+    videos: Set[Path] = set()
+    for p in selected_paths:
+        if p.is_file() and is_video(p):
+            videos.add(p)
+        elif p.is_dir():
+            for f in p.rglob("*"):
+                if is_video(f):
+                    videos.add(f)
+    return sorted(videos, key=lambda x: str(x).lower())
+
+
+class SelectTree(Tree[Path]):
+    """Tree 기본 space/left/right 동작을 완전히 덮어써서 NERDTree처럼 동작시키는 Tree."""
+
+    def action_toggle_node(self) -> None:
+        """Space 키: 기본 펼치기/접기 대신 선택 토글만 수행"""
+        app = self.app
+        if hasattr(app, "action_toggle"):
+            app.action_toggle()
+
+    def action_select_cursor(self) -> None:
+        """Enter 키: 기본 동작(폴더 토글) 대신 App의 action_run 호출"""
+        app = self.app
+        if hasattr(app, "action_run"):
+            app.action_run()
+
+    async def key_right(self) -> None:
+        node = self.cursor_node
+        if node is None:
+            return
+
+        # 파일(leaf)이면 아무 동작 안 함 - data로 명확히 체크
+        if node.data is not None and node.data.is_file():
+            return
+
+        # 자식이 없으면 아무 동작 안 함
+        if not node.children:
+            return
+
+        # 접혀있으면 펼치기
+        if not node.is_expanded:
+            node.expand()
+            return
+
+        # 이미 펼쳐져 있고 자식이 있으면 첫 자식으로 이동
+        self.move_cursor(node.children[0])
+
+    async def key_left(self) -> None:
+        node = self.cursor_node
+        if node is None:
+            return
+
+        # 펼쳐져 있으면 접기
+        if node.children and node.is_expanded:
+            node.collapse()
+            return
+
+        # 아니면 부모로 이동
+        if node.parent is not None:
+            self.move_cursor(node.parent)
+
+
+class WhisperTreeApp(App):
+    CSS = """
+    Screen { layout: vertical; }
+    #settings { height: auto; padding: 0 1; background: $surface; border-bottom: solid $primary; }
+    #settings Horizontal { height: 3; align: left middle; }
+    #settings Label { width: auto; padding: 0 1 0 0; }
+    #settings Select { width: 18; margin: 0 2 0 0; }
+    #settings Input { width: 1fr; }
+    #settings Switch { width: auto; margin: 0 0 0 0; }
+    #hint { height: 2; padding: 0 1; }
+    #status { height: 3; padding: 0 1; }
+    """
+
+    BINDINGS = [
+        ("q", "quit", "Quit"),
+        ("enter", "run", "Run"),
+    ]
+
+    def __init__(self, cfg: Config):
+        super().__init__()
+        self.cfg = cfg
+        self.selected: Set[Path] = set()
+
+        self.tree_widget: Optional[SelectTree] = None
+        self.status_widget: Optional[Static] = None
+        self.hint_widget: Optional[Static] = None
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        with Vertical(id="settings"):
+            with Horizontal():
+                yield Label("Language:")
+                yield Select(LANGUAGES, value=self.cfg.language, allow_blank=False, id="language")
+                yield Label("Task:")
+                yield Select(TASKS, value=self.cfg.task, allow_blank=False, id="task")
+                yield Label("Format:")
+                yield Select(FORMATS, value=self.cfg.output_format, allow_blank=False, id="output_format")
+            with Horizontal():
+                yield Label("Out Dir:")
+                yield Input(value=str(self.cfg.out_dir), id="out_dir")
+                yield Label("Keep MP3:")
+                yield Switch(value=self.cfg.keep_mp3, id="keep_mp3")
+        yield Static("", id="hint")
+        yield SelectTree(str(self.cfg.root))
+        yield Static("", id="status")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.tree_widget = self.query_one(SelectTree)
+        self.status_widget = self.query_one("#status", Static)
+        self.hint_widget = self.query_one("#hint", Static)
+
+        self.hint_widget.update("Tab 설정 전환, ↑↓ 이동, ←→ 접기/펼치기, Space 선택, Enter 실행, q 종료")
+
+        root = self.cfg.root
+        self.tree_widget.root.label = self._label_for(root)
+        self.tree_widget.root.data = root
+        self.tree_widget.show_root = True
+
+        self._populate_dir(self.tree_widget.root, root, depth_limit=50)
+
+        self.tree_widget.root.expand()
+        self.tree_widget.focus()
+        self._refresh_status()
+
+    def _label_for(self, path: Path) -> Text:
+        """경로에 대한 레이블 생성 (스타일 적용된 체크박스 포함)"""
+        name = str(path) if path == self.cfg.root else path.name
+        is_selected = path in self.selected
+
+        text = Text()
+        if is_selected:
+            text.append("[✓]", style="bold green")
+        else:
+            text.append("[ ]", style="dim")
+        text.append(f" {name}")
+        return text
+
+    def _set_leaf_node(self, node: TreeNode[Path]) -> None:
+        # 버전별 API 차이를 고려해 “있으면 적용” 방식으로 leaf 고정
+        for attr in ("allow_expand", "expandable"):
+            if hasattr(node, attr):
+                try:
+                    setattr(node, attr, False)
+                except Exception:
+                    pass
+
+    def _populate_dir(self, node: TreeNode[Path], dir_path: Path, depth_limit: int, depth: int = 0) -> None:
+        if depth > depth_limit:
+            return
+
+        try:
+            children = sorted(dir_path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        except PermissionError:
+            return
+
+        for p in children:
+            if p.is_dir():
+                child = node.add(self._label_for(p), data=p)
+                self._populate_dir(child, p, depth_limit, depth + 1)
+            else:
+                if is_video(p):
+                    file_node = node.add(self._label_for(p), data=p)
+                    self._set_leaf_node(file_node)
+
+    def _refresh_labels_recursive(self, node: TreeNode[Path]) -> None:
+        if node.data is not None:
+            node.set_label(self._label_for(node.data))
+        for c in node.children:
+            self._refresh_labels_recursive(c)
+
+    def _refresh_status(self) -> None:
+        if not self.status_widget:
+            return
+        videos = expand_selection_to_videos(self.selected)
+        self.status_widget.update(
+            f"선택된 항목: {len(self.selected)}개  |  처리될 영상: {len(videos)}개  |  out: {self.cfg.out_dir}"
+        )
+
+    def _get_all_descendant_paths(self, node: TreeNode[Path]) -> Set[Path]:
+        """노드와 모든 하위 노드의 Path를 반환"""
+        paths: Set[Path] = set()
+        if node.data is not None:
+            paths.add(node.data)
+        for child in node.children:
+            paths.update(self._get_all_descendant_paths(child))
+        return paths
+
+    @on(Select.Changed)
+    def on_select_changed(self, event: Select.Changed) -> None:
+        """Select 위젯 변경 시 Config 반영"""
+        widget_id = event.select.id
+        value = str(event.value)
+        if widget_id == "language":
+            self.cfg.language = value
+        elif widget_id == "task":
+            self.cfg.task = value
+        elif widget_id == "output_format":
+            self.cfg.output_format = value
+        self._refresh_status()
+
+    @on(Input.Changed, "#out_dir")
+    def on_out_dir_changed(self, event: Input.Changed) -> None:
+        """출력 디렉토리 변경 시 Config 반영"""
+        self.cfg.out_dir = Path(event.value).expanduser().resolve()
+        self._refresh_status()
+
+    @on(Switch.Changed, "#keep_mp3")
+    def on_keep_mp3_changed(self, event: Switch.Changed) -> None:
+        """Keep MP3 스위치 변경 시 Config 반영"""
+        self.cfg.keep_mp3 = event.value
+
+    def action_toggle(self) -> None:
+        assert self.tree_widget is not None
+        node = self.tree_widget.cursor_node
+        if node is None or node.data is None:
+            return
+
+        p: Path = node.data
+
+        # 폴더인 경우 하위 모든 항목도 함께 선택/해제
+        if p.is_dir():
+            all_paths = self._get_all_descendant_paths(node)
+            if p in self.selected:
+                self.selected -= all_paths
+            else:
+                self.selected |= all_paths
+        else:
+            # 파일인 경우 단일 토글
+            if p in self.selected:
+                self.selected.remove(p)
+            else:
+                self.selected.add(p)
+
+        self._refresh_labels_recursive(self.tree_widget.root)
+        self._refresh_status()
+
+    def action_run(self) -> None:
+        """Enter 키: 선택된 파일 처리 시작"""
+        if not self.selected:
+            self.bell()
+            return
+
+        videos = expand_selection_to_videos(self.selected)
+        if not videos:
+            self.bell()
+            return
+
+        assert self.hint_widget is not None
+        self.hint_widget.update("실행 중... (ffmpeg/whisper 수행)")
+
+        # 백그라운드 워커에서 처리 시작 (UI 블로킹 방지)
+        self._run_processing(videos)
+
+    @work(thread=True, exclusive=True, exit_on_error=False)
+    def _run_processing(self, videos: List[Path]) -> None:
+        """백그라운드 스레드에서 실제 처리 수행 (UI 블로킹 방지)"""
+        worker = get_current_worker()
+        
+        out_root = self.cfg.out_dir
+        out_root.mkdir(parents=True, exist_ok=True)
+
+        total = len(videos)
+        for i, v in enumerate(videos, 1):
+            # 워커 취소 확인
+            if worker.is_cancelled:
+                self.call_from_thread(self.hint_widget.update, "취소됨")
+                return
+
+            # symlink 공격 방지: root 디렉토리 내 파일인지 검증
+            if not is_safe_path(self.cfg.root, v):
+                self.call_from_thread(
+                    self.hint_widget.update,
+                    f"[{i}/{total}] {v.name} 건너뜀 (보안: 경로 검증 실패)"
+                )
+                continue
+            
+            rel_parent = v.parent.relative_to(self.cfg.root)
+            per_file_dir = out_root / rel_parent / safe_name(v.stem)
+            per_file_dir.mkdir(parents=True, exist_ok=True)
+
+            mp3_path = per_file_dir / f"{safe_name(v.stem)}.mp3"
+
+            self.call_from_thread(
+                self.hint_widget.update,
+                f"[{i}/{total}] {v.relative_to(self.cfg.root)} 처리 중..."
+            )
+
+            try:
+                extract_mp3(v, mp3_path)
+                whisper_transcribe(mp3_path, per_file_dir, self.cfg.language, self.cfg.task, self.cfg.output_format)
+            except Exception as e:
+                logger.error(f"처리 실패: {v} - {e}")
+                self.call_from_thread(
+                    self.hint_widget.update,
+                    f"[{i}/{total}] {v.name} 오류: {e}"
+                )
+                continue
+
+            if not self.cfg.keep_mp3:
+                try:
+                    mp3_path.unlink(missing_ok=True)
+                except PermissionError:
+                    logger.warning(f"MP3 삭제 권한 없음: {mp3_path}")
+                except OSError as e:
+                    logger.warning(f"MP3 삭제 실패: {mp3_path} - {e}")
+
+        self.call_from_thread(self.hint_widget.update, "완료! (q로 종료)")
+        self.call_from_thread(self._refresh_status)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="NERDTree-like TUI: select folders/files -> ffmpeg -> whisper"
+    )
+    parser.add_argument("root", help="루트 폴더 경로 (트리로 보여줄 경로)")
+    args = parser.parse_args()
+
+    which_or_die("ffmpeg")
+    which_or_die("whisper")
+
+    root = Path(args.root).expanduser().resolve()
+    if not root.is_dir():
+        raise SystemExit(f"[ERROR] 폴더가 아니거나 존재하지 않습니다: {root}")
+
+    cfg = Config(root=root)
+    WhisperTreeApp(cfg).run()
+
+
+if __name__ == "__main__":
+    main()
