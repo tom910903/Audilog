@@ -1,0 +1,10 @@
+# Optional dependencies for Whisper Tree's WhisperX + sherpa-onnx diarization engine.
+# Install only when you need Engine=whisperx and/or Diarize=ON.
+# Use Python 3.10-3.13 for WhisperX; current WhisperX releases do not resolve cleanly on Python 3.14.
+#
+# Note: torch/onnxruntime compatibility can vary by platform. If your platform
+# needs a specific torch build, install that first from the official PyTorch
+# instructions, then install this file.
+whisperx
+sherpa-onnx
+numpy

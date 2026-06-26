@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 import argparse
 import logging
-import re
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Set, List, Optional
+
+from processing_pipeline import ProcessingConfig, process_video
 
 # 로깅 설정
 logging.basicConfig(
@@ -35,6 +37,9 @@ LANGUAGES = [
 
 TASKS = [("transcribe", "transcribe"), ("translate", "translate")]
 
+ENGINES = [("whisper", "whisper"), ("whisperx", "whisperx")]
+
+
 FORMATS = [
     ("txt", "txt"), ("srt", "srt"), ("vtt", "vtt"),
     ("tsv", "tsv"), ("json", "json"), ("all", "all"),
@@ -57,30 +62,40 @@ def run(cmd: list[str]) -> str:
     return p.stdout
 
 
+
+def _env_int(name: str) -> Optional[int]:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return None
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise SystemExit(f"[ERROR] {name} must be an integer") from exc
+    if parsed <= 0:
+        raise SystemExit(f"[ERROR] {name} must be a positive integer")
+    return parsed
+
+
+def _env_choice(name: str, default: str, allowed: set[str]) -> str:
+    value = os.environ.get(name, default).strip() or default
+    if value not in allowed:
+        raise SystemExit(f"[ERROR] {name} must be one of: {', '.join(sorted(allowed))}")
+    return value
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name, "").strip().lower()
+    if not value:
+        return default
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise SystemExit(f"[ERROR] {name} must be one of: 1/0, true/false, yes/no, on/off")
+
 def is_video(p: Path) -> bool:
     return p.is_file() and p.suffix.lower() in VIDEO_EXTS
 
-
-def safe_name(s: str) -> str:
-    """파일명을 안전하게 변환 (경로 순회 방지)"""
-    # 상위 디렉토리 참조 제거
-    s = s.replace('..', '_')
-    # 허용된 문자만 유지
-    sanitized = re.sub(r"[^\w\-.]+", "_", s)
-    # 선행 점(숨김 파일) 제거
-    sanitized = sanitized.lstrip('.')
-    # 빈 문자열 방지
-    return sanitized or "unnamed"
-
-
-def is_safe_path(base: Path, target: Path) -> bool:
-    """target이 base 디렉토리 내에 있는지 검증 (symlink 공격 방지)"""
-    try:
-        resolved_base = base.resolve()
-        resolved_target = target.resolve()
-        return resolved_target.is_relative_to(resolved_base)
-    except (ValueError, OSError):
-        return False
 
 
 @dataclass
@@ -91,22 +106,14 @@ class Config:
     task: str = "transcribe"
     output_format: str = "txt"
     keep_mp3: bool = False
+    engine: str = _env_choice("WHISPER_TREE_ENGINE", "whisper", {"whisper", "whisperx"})
+    diarize: bool = _env_bool("WHISPER_TREE_DIARIZE", False)
+    speakers: str = os.environ.get("WHISPER_TREE_SPEAKERS", "")
+    whisperx_model: str = os.environ.get("WHISPERX_MODEL", "large-v2")
+    whisperx_device: str = os.environ.get("WHISPERX_DEVICE", "auto")
+    whisperx_compute_type: str = os.environ.get("WHISPERX_COMPUTE_TYPE", "auto")
+    whisperx_batch_size: Optional[int] = _env_int("WHISPERX_BATCH_SIZE")
 
-
-def extract_mp3(video: Path, mp3_path: Path):
-    cmd = ["ffmpeg", "-y", "-i", str(video), "-vn", "-q:a", "2", str(mp3_path)]
-    run(cmd)
-
-
-def whisper_transcribe(mp3_path: Path, out_dir: Path, language: str, task: str, output_format: str):
-    cmd = [
-        "whisper", str(mp3_path),
-        "--language", language,
-        "--task", task,
-        "--output_format", output_format,
-        "--output_dir", str(out_dir),
-    ]
-    run(cmd)
 
 
 def expand_selection_to_videos(selected_paths: Iterable[Path]) -> List[Path]:
@@ -203,6 +210,8 @@ class WhisperTreeApp(App):
         yield Header()
         with Vertical(id="settings"):
             with Horizontal():
+                yield Label("Engine:")
+                yield Select(ENGINES, value=self.cfg.engine, allow_blank=False, id="engine")
                 yield Label("Language:")
                 yield Select(LANGUAGES, value=self.cfg.language, allow_blank=False, id="language")
                 yield Label("Task:")
@@ -212,8 +221,13 @@ class WhisperTreeApp(App):
             with Horizontal():
                 yield Label("Out Dir:")
                 yield Input(value=str(self.cfg.out_dir), id="out_dir")
-                yield Label("Keep MP3:")
+                yield Label("Keep Audio:")
                 yield Switch(value=self.cfg.keep_mp3, id="keep_mp3")
+            with Horizontal():
+                yield Label("Diarize:")
+                yield Switch(value=self.cfg.diarize, id="diarize")
+                yield Label("Speakers:")
+                yield Input(value=self.cfg.speakers, placeholder="auto or 2", id="speakers")
         yield Static("", id="hint")
         yield SelectTree(str(self.cfg.root))
         yield Static("", id="status")
@@ -287,8 +301,10 @@ class WhisperTreeApp(App):
         if not self.status_widget:
             return
         videos = expand_selection_to_videos(self.selected)
+        diarize = "ON" if self.cfg.diarize else "OFF"
         self.status_widget.update(
-            f"선택된 항목: {len(self.selected)}개  |  처리될 영상: {len(videos)}개  |  out: {self.cfg.out_dir}"
+            f"선택된 항목: {len(self.selected)}개  |  처리될 영상: {len(videos)}개  |  "
+            f"engine: {self.cfg.engine}  |  diarize: {diarize}  |  out: {self.cfg.out_dir}"
         )
 
     def _get_all_descendant_paths(self, node: TreeNode[Path]) -> Set[Path]:
@@ -305,7 +321,9 @@ class WhisperTreeApp(App):
         """Select 위젯 변경 시 Config 반영"""
         widget_id = event.select.id
         value = str(event.value)
-        if widget_id == "language":
+        if widget_id == "engine":
+            self.cfg.engine = value
+        elif widget_id == "language":
             self.cfg.language = value
         elif widget_id == "task":
             self.cfg.task = value
@@ -319,10 +337,22 @@ class WhisperTreeApp(App):
         self.cfg.out_dir = Path(event.value).expanduser().resolve()
         self._refresh_status()
 
+    @on(Input.Changed, "#speakers")
+    def on_speakers_changed(self, event: Input.Changed) -> None:
+        """화자 수 힌트 변경 시 Config 반영"""
+        self.cfg.speakers = event.value.strip()
+        self._refresh_status()
+
     @on(Switch.Changed, "#keep_mp3")
     def on_keep_mp3_changed(self, event: Switch.Changed) -> None:
-        """Keep MP3 스위치 변경 시 Config 반영"""
+        """Keep Audio 스위치 변경 시 Config 반영"""
         self.cfg.keep_mp3 = event.value
+
+    @on(Switch.Changed, "#diarize")
+    def on_diarize_changed(self, event: Switch.Changed) -> None:
+        """Diarize 스위치 변경 시 Config 반영"""
+        self.cfg.diarize = event.value
+        self._refresh_status()
 
     def action_toggle(self) -> None:
         assert self.tree_widget is not None
@@ -361,7 +391,7 @@ class WhisperTreeApp(App):
             return
 
         assert self.hint_widget is not None
-        self.hint_widget.update("실행 중... (ffmpeg/whisper 수행)")
+        self.hint_widget.update(f"실행 중... (ffmpeg/{self.cfg.engine} 수행)")
 
         # 백그라운드 워커에서 처리 시작 (UI 블로킹 방지)
         self._run_processing(videos)
@@ -371,8 +401,21 @@ class WhisperTreeApp(App):
         """백그라운드 스레드에서 실제 처리 수행 (UI 블로킹 방지)"""
         worker = get_current_worker()
         
-        out_root = self.cfg.out_dir
-        out_root.mkdir(parents=True, exist_ok=True)
+        pipeline_cfg = ProcessingConfig(
+            root=self.cfg.root,
+            out_dir=self.cfg.out_dir,
+            language=self.cfg.language,
+            task=self.cfg.task,
+            output_format=self.cfg.output_format,
+            keep_audio=self.cfg.keep_mp3,
+            engine=self.cfg.engine,
+            diarize=self.cfg.diarize,
+            speakers=self.cfg.speakers,
+            whisperx_model=self.cfg.whisperx_model,
+            whisperx_device=self.cfg.whisperx_device,
+            whisperx_compute_type=self.cfg.whisperx_compute_type,
+            whisperx_batch_size=self.cfg.whisperx_batch_size,
+        )
 
         total = len(videos)
         for i, v in enumerate(videos, 1):
@@ -381,28 +424,16 @@ class WhisperTreeApp(App):
                 self.call_from_thread(self.hint_widget.update, "취소됨")
                 return
 
-            # symlink 공격 방지: root 디렉토리 내 파일인지 검증
-            if not is_safe_path(self.cfg.root, v):
-                self.call_from_thread(
-                    self.hint_widget.update,
-                    f"[{i}/{total}] {v.name} 건너뜀 (보안: 경로 검증 실패)"
-                )
-                continue
-            
-            rel_parent = v.parent.relative_to(self.cfg.root)
-            per_file_dir = out_root / rel_parent / safe_name(v.stem)
-            per_file_dir.mkdir(parents=True, exist_ok=True)
-
-            mp3_path = per_file_dir / f"{safe_name(v.stem)}.mp3"
-
             self.call_from_thread(
                 self.hint_widget.update,
                 f"[{i}/{total}] {v.relative_to(self.cfg.root)} 처리 중..."
             )
 
+            def status(message: str, index: int = i, total_count: int = total) -> None:
+                self.call_from_thread(self.hint_widget.update, f"[{index}/{total_count}] {message}")
+
             try:
-                extract_mp3(v, mp3_path)
-                whisper_transcribe(mp3_path, per_file_dir, self.cfg.language, self.cfg.task, self.cfg.output_format)
+                process_video(v, pipeline_cfg, status=status, run_cmd=run)
             except Exception as e:
                 logger.error(f"처리 실패: {v} - {e}")
                 self.call_from_thread(
@@ -411,21 +442,13 @@ class WhisperTreeApp(App):
                 )
                 continue
 
-            if not self.cfg.keep_mp3:
-                try:
-                    mp3_path.unlink(missing_ok=True)
-                except PermissionError:
-                    logger.warning(f"MP3 삭제 권한 없음: {mp3_path}")
-                except OSError as e:
-                    logger.warning(f"MP3 삭제 실패: {mp3_path} - {e}")
-
         self.call_from_thread(self.hint_widget.update, "완료! (q로 종료)")
         self.call_from_thread(self._refresh_status)
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="NERDTree-like TUI: select folders/files -> ffmpeg -> whisper"
+        description="NERDTree-like TUI: select folders/files -> ffmpeg -> whisper/whisperx"
     )
     parser.add_argument("root", help="루트 폴더 경로 (트리로 보여줄 경로)")
     args = parser.parse_args()

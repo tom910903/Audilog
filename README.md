@@ -1,13 +1,14 @@
 # Whisper Tree
 
-NERDTree 스타일의 TUI(Terminal User Interface)로 영상 파일을 탐색하고, 선택한 파일을 **ffmpeg**로 MP3 변환 후 **OpenAI Whisper**로 자동 전사(transcription)하는 도구입니다.
+NERDTree 스타일의 TUI(Terminal User Interface)로 영상 파일을 탐색하고, 선택한 파일을 **ffmpeg**로 오디오 변환 후 **OpenAI Whisper** 또는 선택 기능인 **WhisperX + sherpa-onnx**로 자동 전사(transcription)와 화자 구분을 수행하는 도구입니다.
 
 ## 주요 기능
 
 - **트리 기반 파일 탐색** — NERDTree처럼 폴더/파일을 트리 형태로 탐색
 - **다중 선택** — Space 키로 파일/폴더를 개별 또는 일괄 선택
-- **영상 → MP3 변환** — ffmpeg를 이용한 오디오 추출
+- **영상 → 오디오 변환** — ffmpeg를 이용한 MP3/WAV 오디오 추출
 - **Whisper 전사** — OpenAI Whisper CLI로 음성을 텍스트로 변환
+- **선택 화자 구분** — WhisperX 전사/정렬 + sherpa-onnx 로컬 화자 구분
 - **다국어 지원** — 한국어, 영어, 일본어, 중국어 등 12개 언어
 - **다양한 출력 형식** — txt, srt, vtt, tsv, json, all
 - **백그라운드 처리** — UI가 멈추지 않는 비동기 워커 처리
@@ -17,8 +18,9 @@ NERDTree 스타일의 TUI(Terminal User Interface)로 영상 파일을 탐색하
 
 ```
 ┌─ Whisper Tree ──────────────────────────────────────────────┐
-│ Language: [Korean ▼]  Task: [transcribe ▼]  Format: [txt ▼] │
-│ Out Dir: [/path/to/out]                    Keep MP3: [OFF]  │
+│ Engine: [whisper ▼] Language: [Korean ▼] Task: [transcribe ▼] │
+│ Format: [txt ▼] Out Dir: [/path/to/out] Keep Audio: [OFF]    │
+│ Diarize: [OFF] Speakers: [auto or 2]                         │
 ├─────────────────────────────────────────────────────────────┤
 │ Tab 설정 전환, ↑↓ 이동, ←→ 접기/펼치기, Space 선택, ...     │
 │ [✓] 📁 lectures/                                            │
@@ -28,7 +30,7 @@ NERDTree 스타일의 TUI(Terminal User Interface)로 영상 파일을 탐색하
 │ [ ]   📁 chapter2/                                          │
 │ [ ]     📄 lesson_03.mkv                                    │
 ├─────────────────────────────────────────────────────────────┤
-│ 선택된 항목: 3개  |  처리될 영상: 2개  |  out: /path/to/out  │
+│ 선택된 항목: 3개 | 처리될 영상: 2개 | engine: whisper | out... │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -99,11 +101,11 @@ python whisper_tree.py .
 2. `↑` / `↓`로 파일 또는 폴더를 이동합니다.
 3. `←` / `→`로 폴더를 접거나 펼칩니다.
 4. `Space`로 전사할 파일 또는 폴더를 선택합니다.
-5. 필요하면 `Tab`으로 설정 영역으로 이동해 언어, 작업, 출력 형식, 출력 경로, MP3 보관 여부를 바꿉니다.
+5. 필요하면 `Tab`으로 설정 영역으로 이동해 Engine, 언어, 작업, 출력 형식, 출력 경로, 오디오 보관 여부, Diarize, Speakers를 바꿉니다.
 6. `Enter`를 눌러 선택한 영상 처리를 시작합니다.
 7. 처리가 끝나면 출력 파일은 `Out Dir` 아래에 생성됩니다.
 
-폴더를 선택하면 그 폴더 아래의 지원 영상 파일이 함께 처리됩니다. `Keep MP3`가 꺼져 있으면 Whisper 전사 후 중간 MP3 파일은 자동 삭제됩니다.
+폴더를 선택하면 그 폴더 아래의 지원 영상 파일이 함께 처리됩니다. `Keep Audio`가 꺼져 있으면 `whisper` 경로의 중간 MP3 또는 `whisperx` 경로의 중간 WAV 파일은 자동 삭제됩니다.
 
 ### 키 바인딩
 
@@ -121,11 +123,14 @@ python whisper_tree.py .
 
 | 옵션 | 설명 | 기본값 |
 |---|---|---|
-| **Language** | Whisper 전사 언어 | Korean |
-| **Task** | transcribe (전사) / translate (번역) | transcribe |
-| **Format** | 출력 형식 (txt, srt, vtt, tsv, json, all) | txt |
+| **Engine** | whisper CLI / WhisperX 처리 경로 | whisper |
+| **Language** | 전사 언어 | Korean |
+| **Task** | transcribe (전사) / translate (번역, whisper 엔진) | transcribe |
+| **Format** | whisper 엔진 출력 형식 (txt, srt, vtt, tsv, json, all) | txt |
 | **Out Dir** | 출력 디렉토리 경로 | `./out` |
-| **Keep MP3** | 변환된 MP3 파일 유지 여부 | OFF |
+| **Keep Audio** | 변환된 중간 오디오 파일 유지 여부 | OFF |
+| **Diarize** | whisperx 엔진에서 sherpa-onnx 화자 구분 실행 | OFF |
+| **Speakers** | 빈 값/auto 또는 고정 화자 수 예: `2` | 빈 값 |
 
 `Out Dir`에는 절대 경로 또는 상대 경로를 입력할 수 있습니다. 상대 경로는 현재 작업 디렉토리 기준으로 해석됩니다.
 
@@ -166,3 +171,114 @@ out/
 ## 라이선스
 
 MIT License
+
+## WhisperX + sherpa-onnx 화자 구분 (선택 기능)
+
+기본 설치(`requirements.txt`)는 기존 `whisper` CLI 경로를 유지합니다. 화자 구분 기능은 의존성이 무겁기 때문에 별도 선택 설치로 분리되어 있습니다.
+
+### 선택 설치
+
+WhisperX 경로는 Python 3.10~3.13 가상환경을 권장합니다. 현재 WhisperX/ctranslate2 의존성은 Python 3.14에서 설치가 실패할 수 있습니다.
+
+```bash
+# 예: Python 3.12/3.13이 설치된 환경에서 새 가상환경 생성
+python3.12 -m venv .venv-whisperx
+source .venv-whisperx/bin/activate
+pip install -r requirements.txt
+pip install -r requirements-whisperx-sherpa.txt
+```
+
+> 플랫폼에 따라 `torch`, `onnxruntime` 계열 호환성이 달라질 수 있습니다. 설치 오류가 나면 PyTorch 공식 안내에 맞는 `torch`를 먼저 설치한 뒤 위 파일을 다시 설치하세요.
+
+### sherpa-onnx 모델 준비
+
+`Diarize`를 켜려면 sherpa-onnx speaker diarization용 ONNX 모델 두 개가 필요합니다.
+
+- speaker segmentation model
+- speaker embedding model
+
+모델 경로는 환경변수로 지정합니다.
+
+```bash
+export SHERPA_ONNX_SEGMENTATION_MODEL=/path/to/segmentation.onnx
+export SHERPA_ONNX_EMBEDDING_MODEL=/path/to/embedding.onnx
+# 선택: 자동 clustering threshold 조정
+export SHERPA_ONNX_CLUSTER_THRESHOLD=0.5
+```
+
+이 앱은 1차 구현에서 모델을 자동 다운로드하지 않습니다. 모델 파일을 명시적으로 준비한 뒤 경로를 지정하세요.
+
+
+### 한 번 명령으로 large-v2 + sherpa 실행
+
+설치와 모델 준비가 끝난 뒤에는 아래 명령 하나만 쓰면 됩니다.
+
+```bash
+./whisperx-large.sh /path/to/video-folder
+```
+
+이 스크립트는 자동으로 다음을 설정합니다.
+
+- `.venv-whisperx` 활성화
+- `WHISPERX_MODEL=large-v2`
+- `WHISPERX_DEVICE=auto`
+- `WHISPERX_COMPUTE_TYPE=auto`
+- `models/sherpa-onnx/segmentation.onnx`
+- `models/sherpa-onnx/embedding.onnx`
+
+TUI가 `Engine=whisperx`, `Diarize=ON`, `large-v2` 기본값으로 열립니다. 파일을 선택하고 `Enter`만 누르면 됩니다.
+
+### 빠른 로컬 테스트용 WhisperX 환경변수
+
+TUI에는 아직 WhisperX 모델 크기 선택 UI가 없으므로, 빠른 테스트가 필요하면 실행 전에 환경변수로 모델/런타임을 조정할 수 있습니다.
+
+```bash
+export WHISPERX_MODEL=tiny
+export WHISPERX_DEVICE=cpu
+export WHISPERX_COMPUTE_TYPE=int8
+export WHISPERX_BATCH_SIZE=4
+```
+
+품질 우선 실행은 기본값인 `large-v2`를 그대로 사용하세요.
+
+### TUI 옵션
+
+| 옵션 | 설명 | 기본값 |
+|---|---|---|
+| **Engine** | `whisper` 또는 `whisperx` | whisper |
+| **Diarize** | WhisperX 경로에서 sherpa-onnx 화자 구분 실행 | OFF |
+| **Speakers** | 빈 값/auto 또는 고정 숫자 예: `2` | 빈 값 |
+| **Keep Audio** | 중간 오디오 파일 보관. `whisper` 경로는 MP3, `whisperx` 경로는 WAV | OFF |
+
+### 출력 파일
+
+`Engine=whisperx`일 때 각 파일 출력 폴더에 다음 파일이 생성됩니다.
+
+```text
+<파일명>.whisperx.json       # WhisperX 전사/정렬 결과
+<파일명>.speaker.json        # 화자 라벨이 포함된 JSON (Diarize ON)
+<파일명>.speaker.txt         # 화자 라벨 텍스트 (Diarize ON)
+```
+
+`Diarize=OFF`이면 sherpa-onnx 모델 경로가 없어도 `.whisperx.json`만 생성됩니다.
+
+### v1 제한 사항
+
+- `Engine=whisperx`는 v1에서 `transcribe`만 지원합니다.
+- `Task=translate`가 필요하면 `Engine=whisper`를 사용하세요.
+- `Speakers`는 빈 값/auto 또는 고정 숫자만 지원합니다.
+- `2-5` 같은 범위 입력은 v1에서 지원하지 않으며 명확한 오류로 처리됩니다.
+- 겹쳐 말하기나 매우 짧은 발화는 dominant speaker 기준으로 라벨링됩니다.
+- speaker 이름 매핑(`SPEAKER_00=홍길동`)과 speaker-prefixed SRT/VTT는 후속 개선 항목입니다.
+
+### 문제 해결
+
+| 증상 | 확인할 항목 |
+|---|---|
+| `whisperx is not installed` | `pip install -r requirements-whisperx-sherpa.txt` 실행 여부 |
+| `sherpa-onnx is not installed` | 선택 의존성 설치 여부 |
+| `SHERPA_ONNX_SEGMENTATION_MODEL is required` | segmentation 모델 환경변수 설정 여부 |
+| `SHERPA_ONNX_EMBEDDING_MODEL is required` | embedding 모델 환경변수 설정 여부 |
+| `speaker range hints ... not supported` | `Speakers`를 빈 값/auto 또는 `2` 같은 고정 숫자로 변경 |
+| CPU에서 너무 느림 | WhisperX 모델 크기, batch size, compute type 조정 필요. 기본 구현은 CPU에서 보수적으로 동작합니다. |
+| `Task=translate` 오류 | v1에서는 `Engine=whisperx`가 번역을 지원하지 않으므로 `Engine=whisper` 사용 |

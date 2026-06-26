@@ -49,3 +49,8 @@ out/
 .idea/
 *.swp
 *.swo
+
+# WhisperX local runtime artifacts
+.venv-whisperx/
+models/
+out-real-test/
