@@ -217,12 +217,18 @@ export SHERPA_ONNX_CLUSTER_THRESHOLD=0.5
 ./whisperx-large.sh /path/to/video-folder
 ```
 
-이 스크립트는 자동으로 다음을 설정합니다.
+이 스크립트는 자동으로 다음을 처리합니다.
 
 - `.venv-whisperx` 활성화
 - `WHISPERX_MODEL=large-v2`
 - `WHISPERX_DEVICE=auto`
 - `WHISPERX_COMPUTE_TYPE=auto`
+- `Engine=whisperx`
+- `Diarize=ON`
+- sherpa 모델 경로 설정
+
+처음 실행해서 sherpa 모델이 없으면 스크립트가 공식 k2-fsa/sherpa-onnx 릴리스에서 아래 모델을 다운로드합니다. 다운로드 전에는 `[MODEL DOWNLOAD]` 메시지로 어떤 모델을 받는지 표시하고, `curl --progress-bar` 진행률을 보여줍니다.
+
 - `models/sherpa-onnx/segmentation.onnx`
 - `models/sherpa-onnx/embedding.onnx`
 
