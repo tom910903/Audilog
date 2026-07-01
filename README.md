@@ -77,35 +77,42 @@ ffmpeg -version
 whisper --help
 ```
 
-### 2. TUI 실행
+### 2. 실행
 
 ```bash
+# 폴더를 넘기면 TUI로 선택 처리
 python whisper_tree.py <루트_폴더_경로>
+
+# 미디어 파일을 직접 넘기면 TUI 없이 바로 처리
+python whisper_tree.py <미디어_파일_경로>
 ```
 
-`<루트_폴더_경로>`에는 탐색할 영상 폴더를 지정합니다. 이 경로 아래에 있는 지원 영상 파일만 트리에 표시됩니다.
+`<루트_폴더_경로>`에는 탐색할 폴더를 지정합니다. 이 경로 아래에 있는 지원 영상/음성 파일만 트리에 표시됩니다. `<미디어_파일_경로>`가 지원 확장자이면 명령어 모드로 즉시 처리되며 진행률이 표시됩니다.
 
 ### 예시
 
 ```bash
-# 강의 영상이 들어있는 폴더를 트리로 열기
+# 강의 영상/음성이 들어있는 폴더를 트리로 열기
 python whisper_tree.py ~/Videos/lectures
 
 # 현재 폴더를 루트로 열기
 python whisper_tree.py .
+
+# 단일 영상/음성 파일을 바로 처리
+python whisper_tree.py ~/Movies/lecture.m4a
 ```
 
 ### 기본 작업 흐름
 
-1. `python whisper_tree.py <루트_폴더_경로>`로 앱을 실행합니다.
+1. `python whisper_tree.py <루트_폴더_경로>`로 TUI 앱을 실행합니다.
 2. `↑` / `↓`로 파일 또는 폴더를 이동합니다.
 3. `←` / `→`로 폴더를 접거나 펼칩니다.
 4. `Space`로 전사할 파일 또는 폴더를 선택합니다.
 5. 필요하면 `Tab`으로 설정 영역으로 이동해 Engine, 언어, 작업, 출력 형식, 출력 경로, 오디오 보관 여부, Diarize, Speakers를 바꿉니다.
-6. `Enter`를 눌러 선택한 영상 처리를 시작합니다.
+6. `Enter`를 눌러 선택한 미디어 처리를 시작합니다.
 7. 처리가 끝나면 출력 파일은 `Out Dir` 아래에 생성됩니다.
 
-폴더를 선택하면 그 폴더 아래의 지원 영상 파일이 함께 처리됩니다. `Keep Audio`가 꺼져 있으면 `whisper` 경로의 중간 MP3 또는 `whisperx` 경로의 중간 WAV 파일은 자동 삭제됩니다.
+폴더를 선택하면 그 폴더 아래의 지원 영상/음성 파일이 함께 처리됩니다. `Keep Audio`가 꺼져 있으면 `whisper` 경로의 중간 MP3 또는 `whisperx` 경로의 중간 WAV 파일은 자동 삭제됩니다.
 
 ### 키 바인딩
 
@@ -134,9 +141,10 @@ python whisper_tree.py .
 
 `Out Dir`에는 절대 경로 또는 상대 경로를 입력할 수 있습니다. 상대 경로는 현재 작업 디렉토리 기준으로 해석됩니다.
 
-### 지원 영상 형식
+### 지원 미디어 형식
 
-mp4, mkv, mov, avi, wmv, flv, webm, m4v, mts, ts
+- 영상: mp4, mkv, mov, avi, wmv, flv, webm, m4v, mts, ts
+- 음성: mp3, wav, m4a, aac, flac, ogg, opus, wma, aiff, aif, caf
 
 ### 문제 해결
 
@@ -144,9 +152,9 @@ mp4, mkv, mov, avi, wmv, flv, webm, m4v, mts, ts
 |---|---|
 | `[ERROR] 'ffmpeg' 가 PATH에 없습니다` | `ffmpeg` 설치 후 터미널에서 `ffmpeg -version`이 실행되는지 확인 |
 | `[ERROR] 'whisper' 가 PATH에 없습니다` | 가상환경을 활성화했는지 확인하고 `pip install -r requirements.txt` 재실행 |
-| 영상 파일이 트리에 보이지 않음 | 확장자가 지원 목록에 있는지, 지정한 루트 폴더 아래에 있는지 확인 |
+| 미디어 파일이 트리에 보이지 않음 | 확장자가 지원 목록에 있는지, 지정한 루트 폴더 아래에 있는지 확인 |
 | 전사 결과가 생성되지 않음 | 터미널 로그, 출력 디렉토리 권한, 디스크 여유 공간 확인 |
-| 처리가 오래 걸림 | Whisper 모델 실행은 CPU/GPU 성능과 영상 길이에 따라 시간이 오래 걸릴 수 있음 |
+| 처리가 오래 걸림 | Whisper 모델 실행은 CPU/GPU 성능과 미디어 길이에 따라 시간이 오래 걸릴 수 있음 |
 
 ## 출력 구조
 

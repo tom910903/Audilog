@@ -13,7 +13,7 @@ SEGMENTATION_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/speake
 EMBEDDING_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx"
 
 usage() {
-  echo "Usage: $0 /path/to/video-folder" >&2
+  echo "Usage: $0 /path/to/media-file-or-folder" >&2
 }
 
 require_tool() {
@@ -89,17 +89,18 @@ fi
 ensure_sherpa_models
 
 source "$VENV_DIR/bin/activate"
+export PATH="$VENV_DIR/bin:$PATH"
 
 export SHERPA_ONNX_SEGMENTATION_MODEL="$SEGMENTATION_MODEL"
 export SHERPA_ONNX_EMBEDDING_MODEL="$EMBEDDING_MODEL"
-export WHISPERX_MODEL="large-v2"
-export WHISPERX_DEVICE="auto"
-export WHISPERX_COMPUTE_TYPE="auto"
-export WHISPER_TREE_ENGINE="whisperx"
-export WHISPER_TREE_DIARIZE="on"
+export WHISPERX_MODEL="${WHISPERX_MODEL:-large-v2}"
+export WHISPERX_DEVICE="${WHISPERX_DEVICE:-auto}"
+export WHISPERX_COMPUTE_TYPE="${WHISPERX_COMPUTE_TYPE:-auto}"
+export WHISPER_TREE_ENGINE="${WHISPER_TREE_ENGINE:-whisperx}"
+export WHISPER_TREE_DIARIZE="${WHISPER_TREE_DIARIZE:-on}"
 unset WHISPERX_BATCH_SIZE
 
-echo "[RUN] Starting Whisper Tree with WhisperX large-v2 + sherpa diarization."
-echo "[RUN] Video root: $1"
+echo "[RUN] Starting Whisper Tree with engine=${WHISPER_TREE_ENGINE}, model=${WHISPERX_MODEL}, diarize=${WHISPER_TREE_DIARIZE}."
+echo "[RUN] Media path: $1"
 
-exec python "$ROOT_DIR/whisper_tree.py" "$1"
+exec "$VENV_DIR/bin/python" "$ROOT_DIR/whisper_tree.py" "$1"

@@ -6,9 +6,12 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Set, List, Optional
+from typing import Set, List, Optional
 
-from processing_pipeline import ProcessingConfig, process_video
+from direct_media_runner import process_media_file_direct
+from media_utils import MEDIA_EXTS, expand_selection_to_media, is_media
+from processing_config_utils import processing_config_from_app_config
+from processing_pipeline import process_video
 
 # 로깅 설정
 logging.basicConfig(
@@ -21,11 +24,9 @@ from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Header, Footer, Static, Tree, Select, Input, Switch, Label
+from textual.widgets import Header, Footer, Static, Tree, Select, Input, Switch, Label, ProgressBar
 from textual.widgets.tree import TreeNode
 from textual.worker import Worker, get_current_worker
-
-VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm", ".m4v", ".mts", ".ts"}
 
 # Whisper 옵션 상수
 LANGUAGES = [
@@ -83,6 +84,15 @@ def _env_choice(name: str, default: str, allowed: set[str]) -> str:
     return value
 
 
+
+
+def _env_path(name: str, default: Path) -> Path:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    return Path(value).expanduser().resolve()
+
+
 def _env_bool(name: str, default: bool = False) -> bool:
     value = os.environ.get(name, "").strip().lower()
     if not value:
@@ -93,15 +103,11 @@ def _env_bool(name: str, default: bool = False) -> bool:
         return False
     raise SystemExit(f"[ERROR] {name} must be one of: 1/0, true/false, yes/no, on/off")
 
-def is_video(p: Path) -> bool:
-    return p.is_file() and p.suffix.lower() in VIDEO_EXTS
-
-
 
 @dataclass
 class Config:
     root: Path
-    out_dir: Path = Path("out").resolve()
+    out_dir: Path = _env_path("WHISPER_TREE_OUT_DIR", Path("out").resolve())
     language: str = "Korean"
     task: str = "transcribe"
     output_format: str = "txt"
@@ -114,18 +120,6 @@ class Config:
     whisperx_compute_type: str = os.environ.get("WHISPERX_COMPUTE_TYPE", "auto")
     whisperx_batch_size: Optional[int] = _env_int("WHISPERX_BATCH_SIZE")
 
-
-
-def expand_selection_to_videos(selected_paths: Iterable[Path]) -> List[Path]:
-    videos: Set[Path] = set()
-    for p in selected_paths:
-        if p.is_file() and is_video(p):
-            videos.add(p)
-        elif p.is_dir():
-            for f in p.rglob("*"):
-                if is_video(f):
-                    videos.add(f)
-    return sorted(videos, key=lambda x: str(x).lower())
 
 
 class SelectTree(Tree[Path]):
@@ -189,6 +183,7 @@ class WhisperTreeApp(App):
     #settings Input { width: 1fr; }
     #settings Switch { width: auto; margin: 0 0 0 0; }
     #hint { height: 2; padding: 0 1; }
+    #progress { height: 1; padding: 0 1; }
     #status { height: 3; padding: 0 1; }
     """
 
@@ -205,6 +200,7 @@ class WhisperTreeApp(App):
         self.tree_widget: Optional[SelectTree] = None
         self.status_widget: Optional[Static] = None
         self.hint_widget: Optional[Static] = None
+        self.progress_widget: Optional[ProgressBar] = None
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -229,6 +225,7 @@ class WhisperTreeApp(App):
                 yield Label("Speakers:")
                 yield Input(value=self.cfg.speakers, placeholder="auto or 2", id="speakers")
         yield Static("", id="hint")
+        yield ProgressBar(total=1, show_eta=False, id="progress")
         yield SelectTree(str(self.cfg.root))
         yield Static("", id="status")
         yield Footer()
@@ -237,6 +234,8 @@ class WhisperTreeApp(App):
         self.tree_widget = self.query_one(SelectTree)
         self.status_widget = self.query_one("#status", Static)
         self.hint_widget = self.query_one("#hint", Static)
+        self.progress_widget = self.query_one("#progress", ProgressBar)
+        self.progress_widget.update(total=1, progress=0)
 
         self.hint_widget.update("Tab 설정 전환, ↑↓ 이동, ←→ 접기/펼치기, Space 선택, Enter 실행, q 종료")
 
@@ -287,7 +286,7 @@ class WhisperTreeApp(App):
                 child = node.add(self._label_for(p), data=p)
                 self._populate_dir(child, p, depth_limit, depth + 1)
             else:
-                if is_video(p):
+                if is_media(p):
                     file_node = node.add(self._label_for(p), data=p)
                     self._set_leaf_node(file_node)
 
@@ -300,10 +299,10 @@ class WhisperTreeApp(App):
     def _refresh_status(self) -> None:
         if not self.status_widget:
             return
-        videos = expand_selection_to_videos(self.selected)
+        media = expand_selection_to_media(self.selected)
         diarize = "ON" if self.cfg.diarize else "OFF"
         self.status_widget.update(
-            f"선택된 항목: {len(self.selected)}개  |  처리될 영상: {len(videos)}개  |  "
+            f"선택된 항목: {len(self.selected)}개  |  처리될 미디어: {len(media)}개  |  "
             f"engine: {self.cfg.engine}  |  diarize: {diarize}  |  out: {self.cfg.out_dir}"
         )
 
@@ -385,40 +384,28 @@ class WhisperTreeApp(App):
             self.bell()
             return
 
-        videos = expand_selection_to_videos(self.selected)
-        if not videos:
+        media = expand_selection_to_media(self.selected)
+        if not media:
             self.bell()
             return
 
         assert self.hint_widget is not None
         self.hint_widget.update(f"실행 중... (ffmpeg/{self.cfg.engine} 수행)")
+        if self.progress_widget is not None:
+            self.progress_widget.update(total=len(media), progress=0)
 
         # 백그라운드 워커에서 처리 시작 (UI 블로킹 방지)
-        self._run_processing(videos)
+        self._run_processing(media)
 
     @work(thread=True, exclusive=True, exit_on_error=False)
-    def _run_processing(self, videos: List[Path]) -> None:
+    def _run_processing(self, media: List[Path]) -> None:
         """백그라운드 스레드에서 실제 처리 수행 (UI 블로킹 방지)"""
         worker = get_current_worker()
         
-        pipeline_cfg = ProcessingConfig(
-            root=self.cfg.root,
-            out_dir=self.cfg.out_dir,
-            language=self.cfg.language,
-            task=self.cfg.task,
-            output_format=self.cfg.output_format,
-            keep_audio=self.cfg.keep_mp3,
-            engine=self.cfg.engine,
-            diarize=self.cfg.diarize,
-            speakers=self.cfg.speakers,
-            whisperx_model=self.cfg.whisperx_model,
-            whisperx_device=self.cfg.whisperx_device,
-            whisperx_compute_type=self.cfg.whisperx_compute_type,
-            whisperx_batch_size=self.cfg.whisperx_batch_size,
-        )
+        pipeline_cfg = processing_config_from_app_config(self.cfg)
 
-        total = len(videos)
-        for i, v in enumerate(videos, 1):
+        total = len(media)
+        for i, v in enumerate(media, 1):
             # 워커 취소 확인
             if worker.is_cancelled:
                 self.call_from_thread(self.hint_widget.update, "취소됨")
@@ -435,32 +422,48 @@ class WhisperTreeApp(App):
             try:
                 process_video(v, pipeline_cfg, status=status, run_cmd=run)
             except Exception as e:
-                logger.error(f"처리 실패: {v} - {e}")
+                logger.exception("처리 실패: %s", v)
                 self.call_from_thread(
                     self.hint_widget.update,
                     f"[{i}/{total}] {v.name} 오류: {e}"
                 )
+                if self.progress_widget is not None:
+                    self.call_from_thread(self.progress_widget.advance, 1)
                 continue
+
+            if self.progress_widget is not None:
+                self.call_from_thread(self.progress_widget.advance, 1)
 
         self.call_from_thread(self.hint_widget.update, "완료! (q로 종료)")
         self.call_from_thread(self._refresh_status)
 
 
+
 def main():
     parser = argparse.ArgumentParser(
-        description="NERDTree-like TUI: select folders/files -> ffmpeg -> whisper/whisperx"
+        description="NERDTree-like TUI or direct media processing: ffmpeg -> whisper/whisperx"
     )
-    parser.add_argument("root", help="루트 폴더 경로 (트리로 보여줄 경로)")
+    parser.add_argument("root", help="미디어 파일 또는 루트 폴더 경로")
     args = parser.parse_args()
 
     which_or_die("ffmpeg")
-    which_or_die("whisper")
+    engine = _env_choice("WHISPER_TREE_ENGINE", "whisper", {"whisper", "whisperx"})
+    if engine == "whisper":
+        which_or_die("whisper")
 
-    root = Path(args.root).expanduser().resolve()
-    if not root.is_dir():
-        raise SystemExit(f"[ERROR] 폴더가 아니거나 존재하지 않습니다: {root}")
+    input_path = Path(args.root).expanduser().resolve()
+    if input_path.is_file():
+        if not is_media(input_path):
+            supported = ", ".join(sorted(MEDIA_EXTS))
+            raise SystemExit(f"[ERROR] 지원하지 않는 파일 형식입니다: {input_path} (지원: {supported})")
+        cfg = Config(root=input_path.parent)
+        process_media_file_direct(input_path, cfg, run)
+        return
 
-    cfg = Config(root=root)
+    if not input_path.is_dir():
+        raise SystemExit(f"[ERROR] 파일/폴더가 아니거나 존재하지 않습니다: {input_path}")
+
+    cfg = Config(root=input_path)
     WhisperTreeApp(cfg).run()
 
 

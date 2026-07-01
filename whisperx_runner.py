@@ -6,9 +6,55 @@ base app and unit tests can run without optional heavy dependencies installed.
 from __future__ import annotations
 
 import gc
+import logging
+import threading
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+
+def _quiet_known_ml_startup_noise() -> None:
+    """Hide known non-fatal startup noise from optional ML dependencies.
+
+    pyannote imports torchcodec opportunistically. On Homebrew systems with a
+    newer FFmpeg than torchcodec's bundled dylibs expect, pyannote prints a very
+    large warning even though Whisper Tree pre-decodes media with ffmpeg and the
+    WhisperX path can continue normally. Keep real warnings/errors visible while
+    suppressing that specific noisy startup diagnostic and Lightning's checkpoint
+    auto-upgrade INFO line.
+    """
+    warnings.filterwarnings(
+        "ignore",
+        message=r"(?s).*torchcodec is not installed correctly.*",
+        category=UserWarning,
+    )
+    for logger_name in (
+        "lightning",
+        "lightning.pytorch",
+        "lightning.pytorch.utilities.migration.utils",
+        "pytorch_lightning",
+        "pytorch_lightning.utilities.migration.utils",
+    ):
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
+
+
+def _force_tqdm_thread_lock() -> None:
+    """Avoid tqdm multiprocessing locks inside Textual worker threads.
+
+    Some ML libraries imported by WhisperX use tqdm. tqdm's default global lock can
+    be a multiprocessing RLock, which may fail under Textual's redirected stdio on
+    macOS/Python 3.13 with ``bad value(s) in fds_to_keep``. A threading lock is
+    sufficient here because Whisper Tree runs the WhisperX path in a background
+    thread, not in multiple Python processes.
+    """
+    try:
+        from tqdm import tqdm  # type: ignore
+    except ImportError:
+        return
+    set_lock = getattr(tqdm, "set_lock", None)
+    if callable(set_lock):
+        set_lock(threading.RLock())
 
 
 class WhisperXRunnerError(RuntimeError):
@@ -114,6 +160,8 @@ def run_whisperx_transcribe_align(audio_path: str | Path, options: WhisperXOptio
     if not path.is_file():
         raise WhisperXRunnerError(f"audio file not found: {path}")
 
+    _quiet_known_ml_startup_noise()
+    _force_tqdm_thread_lock()
     whisperx = _import_whisperx()
     torch = _import_torch()
     runtime = resolve_runtime(options, torch)

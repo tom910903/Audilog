@@ -11,6 +11,7 @@ from whisperx_runner import (
     resolve_runtime,
     run_whisperx_transcribe_align,
     validate_whisperx_task,
+    _force_tqdm_thread_lock,
 )
 
 
@@ -42,6 +43,14 @@ class WhisperXRunnerTests(unittest.TestCase):
         self.assertEqual(normalized["language"], "ko")
         self.assertEqual(normalized["segments"][0]["words"][0]["word"], "hi")
         self.assertIsNot(normalized["segments"], result["segments"])
+
+
+    def test_force_tqdm_thread_lock_uses_threading_lock(self):
+        _force_tqdm_thread_lock()
+        from tqdm import tqdm
+
+        lock = tqdm.get_lock()
+        self.assertIn(type(lock).__module__, {"_thread", "threading"})
 
     def test_missing_dependency_actionable(self):
         with tempfile.TemporaryDirectory() as tmp:

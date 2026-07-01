@@ -52,6 +52,31 @@ class ProcessingPipelineTests(unittest.TestCase):
             self.assertTrue((result.output_dir / "sample.whisperx.json").is_file())
             self.assertFalse((result.output_dir / "sample.speaker.json").exists())
 
+
+    def test_whisperx_audio_input_uses_wav_extraction_and_runner(self):
+        commands = []
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            root.mkdir()
+            audio = root / "voice.m4a"
+            audio.write_bytes(b"audio")
+            out_dir = Path(tmp) / "out"
+
+            def run_cmd(cmd):
+                commands.append(cmd)
+                if cmd[0] == "ffmpeg":
+                    Path(cmd[-1]).write_bytes(b"wav")
+                return ""
+
+            fake_result = {"language": "ko", "segments": [{"start": 0, "end": 1, "text": "hi", "words": []}]}
+            cfg = ProcessingConfig(root=root, out_dir=out_dir, engine="whisperx", diarize=False)
+            with mock.patch("whisperx_runner.run_whisperx_transcribe_align", return_value=fake_result):
+                result = process_video(audio, cfg, run_cmd=run_cmd)
+
+            self.assertEqual(commands[0][0], "ffmpeg")
+            self.assertEqual(Path(commands[0][-1]).suffix, ".wav")
+            self.assertTrue((result.output_dir / "voice.whisperx.json").is_file())
+
     def test_whisperx_translate_rejected_before_wav_extraction(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "root"
