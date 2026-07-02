@@ -1,0 +1,2 @@
+{"event":"job.started","id":"job-1","payload":{"error":"","index":1,"job":{"display_path":"sample.m4a","media_path":"/tmp/sample.m4a","root":"/tmp"},"kind":"started","message":"처리 시작","total":1},"version":1}
+{"event":"job.completed","id":"job-1","payload":{"error":"","index":1,"job":{"display_path":"sample.m4a","media_path":"/tmp/sample.m4a","root":"/tmp"},"kind":"completed","message":"완료","result":{"files":["/tmp/out/sample/sample.txt"],"output_dir":"/tmp/out/sample"},"total":1},"version":1}

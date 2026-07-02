@@ -1,4 +1,6 @@
-# Whisper Tree
+# Audilog / Whisper Tree
+
+Audilog는 Flutter GUI, Textual TUI, 직접 CLI, JSONL worker를 함께 제공하는 로컬 우선 전사 앱입니다. 기존 Whisper Tree TUI도 계속 유지됩니다.
 
 NERDTree 스타일의 TUI(Terminal User Interface)로 영상 파일을 탐색하고, 선택한 파일을 **ffmpeg**로 오디오 변환 후 **OpenAI Whisper** 또는 선택 기능인 **WhisperX + sherpa-onnx**로 자동 전사(transcription)와 화자 구분을 수행하는 도구입니다.
 
@@ -63,6 +65,55 @@ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 
 # 의존성 설치
 pip install -r requirements.txt
+```
+
+
+## Audilog Flutter GUI
+
+비터미널 사용자는 Flutter 기반 macOS 앱으로 readiness 확인, 미디어 선택, 전사 실행, 결과 파일 확인을 진행할 수 있습니다.
+
+```bash
+cd apps/audilog_flutter
+flutter run -d macos
+```
+
+앱이 Python worker를 찾지 못하는 환경에서는 저장소 루트를 명시합니다.
+
+```bash
+AUDILOG_REPO_ROOT=/path/to/Audilog flutter run -d macos
+```
+
+GUI에서 제공하는 현재 MVP 기능:
+
+- `ffmpeg`, Whisper, WhisperX, sherpa 모델 readiness 확인
+- macOS 파일 선택 대화상자로 지원 미디어 파일 선택
+- 직접 파일 경로 입력
+- Python JSONL worker를 통한 작업 시작 및 진행/완료 이벤트 표시
+- 생성된 output file 경로 표시
+
+로컬 macOS 앱 빌드:
+
+```bash
+cd apps/audilog_flutter
+flutter build macos
+open build/macos/Build/Products/Release/audilog_flutter.app
+```
+
+> 현재 빌드는 개발/로컬 실행용입니다. signed/notarized 배포 패키징은 별도 단계입니다.
+
+## 네 가지 실행 트랙
+
+| 트랙 | 대상 | 명령/진입점 |
+|---|---|---|
+| Flutter GUI | 비터미널 사용자 | `cd apps/audilog_flutter && flutter run -d macos` |
+| Textual TUI | 터미널에서 여러 파일 선택 | `python whisper_tree.py <폴더>` |
+| Direct CLI | 스크립트/단일 파일 처리 | `python whisper_tree.py <미디어_파일>` |
+| JSONL worker | Flutter/테스트/자동화 브리지 | `python bridge_worker.py` |
+
+JSONL worker 예시:
+
+```bash
+printf '%s\n' '{"id":"r1","command":"readiness.check","payload":{"engine":"whisper","diarize":false}}' | python bridge_worker.py
 ```
 
 ## 사용법
@@ -170,6 +221,7 @@ out/
 
 | 구성 요소 | 기술 |
 |---|---|
+| GUI 프레임워크 | Flutter desktop/macOS |
 | TUI 프레임워크 | [Textual](https://github.com/Textualize/textual) |
 | 텍스트 스타일링 | [Rich](https://github.com/Textualize/rich) |
 | 음성 인식 | [OpenAI Whisper](https://github.com/openai/whisper) |

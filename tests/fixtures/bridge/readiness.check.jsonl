@@ -1,0 +1,1 @@
+{"id":"readiness-1","command":"readiness.check","payload":{"engine":"whisper","diarize":false}}
