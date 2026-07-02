@@ -135,9 +135,8 @@ void main() {
     );
 
     final events = <String>[];
-    final jobEvents = <String>[];
     final sub = client.events.listen((event) => events.add(event.event));
-    final jobSub = client
+    final payloadsFuture = client
         .startJob(
           mediaPaths: ['/tmp/sample.m4a'],
           root: '/tmp',
@@ -177,8 +176,6 @@ void main() {
     await pumpEventQueue();
     expect(payloads.map((event) => event.kind), ['started', 'completed']);
     expect(events, containsAllInOrder(['job.started', 'job.completed']));
-    expect(jobEvents, containsAllInOrder(['started', 'completed']));
-    await jobSub.cancel();
     await sub.cancel();
   });
 }

@@ -9,32 +9,41 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    registerAudilogFilePicker(messenger: flutterViewController.engine.binaryMessenger)
 
-    let fileChannel = FlutterMethodChannel(
+    super.awakeFromNib()
+  }
+
+  private func registerAudilogFilePicker(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
       name: "audilog/files",
-      binaryMessenger: flutterViewController.engine.binaryMessenger)
-    fileChannel.setMethodCallHandler { call, result in
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "pickMediaFiles" else {
         result(FlutterMethodNotImplemented)
         return
       }
-
-      let panel = NSOpenPanel()
-      panel.canChooseFiles = true
-      panel.canChooseDirectories = false
-      panel.allowsMultipleSelection = true
-      panel.allowedFileTypes = [
-        "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "aiff", "aif", "caf",
-        "mp4", "mkv", "mov", "avi", "wmv", "flv", "webm", "m4v", "mts", "ts"
-      ]
-
-      if panel.runModal() == .OK {
-        result(panel.urls.map { $0.path })
-      } else {
-        result(nil)
-      }
+      self?.pickMediaFiles(result: result)
     }
+  }
 
-    super.awakeFromNib()
+  private func pickMediaFiles(result: @escaping FlutterResult) {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = true
+    panel.canChooseDirectories = false
+    panel.canChooseFiles = true
+    panel.allowedFileTypes = [
+      "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "aiff", "aif", "caf",
+      "mp4", "mkv", "mov", "avi", "wmv", "flv", "webm", "m4v", "mts", "ts"
+    ]
+
+    panel.beginSheetModal(for: self) { response in
+      guard response == .OK else {
+        result([])
+        return
+      }
+      result(panel.urls.map { $0.path })
+    }
   }
 }
