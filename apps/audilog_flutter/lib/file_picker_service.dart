@@ -6,7 +6,9 @@ class FilePickerService {
   const FilePickerService();
 
   Future<List<String>> pickMediaFiles() async {
-    final result = await audilogFilePickerChannel.invokeMethod<List<Object?>>('pickMediaFiles');
+    final result = await audilogFilePickerChannel.invokeMethod<List<Object?>>(
+      'pickMediaFiles',
+    );
     if (result == null) {
       return const <String>[];
     }

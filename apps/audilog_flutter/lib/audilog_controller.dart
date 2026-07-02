@@ -66,7 +66,9 @@ class AudilogController extends ChangeNotifier {
   }
 
   void removeMediaPath(String value) {
-    mediaPaths = mediaPaths.where((path) => path != value).toList(growable: false);
+    mediaPaths = mediaPaths
+        .where((path) => path != value)
+        .toList(growable: false);
     notifyListeners();
   }
 
@@ -75,7 +77,10 @@ class AudilogController extends ChangeNotifier {
     statusMessage = '준비 상태 확인 중...';
     notifyListeners();
     try {
-      final result = await client.checkReadiness(engine: engine, diarize: diarize);
+      final result = await client.checkReadiness(
+        engine: engine,
+        diarize: diarize,
+      );
       readinessChecks = result.checks;
       readinessOk = result.ok;
       statusMessage = result.ok ? '준비 완료' : '준비 필요';
@@ -114,7 +119,10 @@ class AudilogController extends ChangeNotifier {
           statusMessage = event.error;
         }
         if (event.files.isNotEmpty) {
-          outputFiles = <String>{...outputFiles, ...event.files}.toList(growable: false);
+          outputFiles = <String>{
+            ...outputFiles,
+            ...event.files,
+          }.toList(growable: false);
         }
         notifyListeners();
       }

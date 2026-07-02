@@ -26,13 +26,17 @@ class BridgeEvent {
       throw const FormatException('Bridge event version must be an int');
     }
     if (event is! String || event.isEmpty) {
-      throw const FormatException('Bridge event name must be a non-empty string');
+      throw const FormatException(
+        'Bridge event name must be a non-empty string',
+      );
     }
     if (payload is! Map<String, Object?>) {
       throw const FormatException('Bridge event payload must be an object');
     }
     if (id != null && id is! String) {
-      throw const FormatException('Bridge event id must be a string when present');
+      throw const FormatException(
+        'Bridge event id must be a string when present',
+      );
     }
     return BridgeEvent(
       version: version,
@@ -73,7 +77,11 @@ class JobEventPayload {
     final total = payload['total'];
     final message = payload['message'];
     final error = payload['error'];
-    if (kind is! String || index is! int || total is! int || message is! String || error is! String) {
+    if (kind is! String ||
+        index is! int ||
+        total is! int ||
+        message is! String ||
+        error is! String) {
       throw const FormatException('Invalid job event payload');
     }
 

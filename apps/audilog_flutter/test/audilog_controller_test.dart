@@ -8,7 +8,10 @@ class FakeBridgeConnection implements BridgeConnection {
   final List<BridgeEvent> jobEvents;
   final List<BridgeCommandRequest> requests = [];
 
-  FakeBridgeConnection({required this.readinessEvents, required this.jobEvents});
+  FakeBridgeConnection({
+    required this.readinessEvents,
+    required this.jobEvents,
+  });
 
   @override
   Stream<BridgeEvent> send(BridgeCommandRequest request) {
@@ -49,7 +52,9 @@ void main() {
       client: BridgeClient(
         connection: FakeBridgeConnection(
           readinessEvents: [
-            BridgeEvent.fromJsonLine('{"version":1,"event":"readiness.result","payload":{"ok":true,"checks":[]}}'),
+            BridgeEvent.fromJsonLine(
+              '{"version":1,"event":"readiness.result","payload":{"ok":true,"checks":[]}}',
+            ),
           ],
           jobEvents: [
             BridgeEvent.fromJsonLine(
@@ -68,7 +73,10 @@ void main() {
     await controller.startJob();
 
     expect(controller.isRunning, isFalse);
-    expect(controller.jobEvents.map((event) => event.kind), ['started', 'completed']);
+    expect(controller.jobEvents.map((event) => event.kind), [
+      'started',
+      'completed',
+    ]);
     expect(controller.outputFiles, ['/tmp/out/sample/sample.txt']);
     expect(controller.statusMessage, '완료');
   });
