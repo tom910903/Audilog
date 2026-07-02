@@ -79,25 +79,68 @@ abstract class BridgeConnection {
   Stream<BridgeEvent> send(BridgeCommandRequest request);
 }
 
+abstract class WorkerProcess {
+  IOSink get stdin;
+  Stream<List<int>> get stdout;
+  Stream<List<int>> get stderr;
+  Future<int> get exitCode;
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]);
+}
+
+typedef WorkerProcessStarter =
+    Future<WorkerProcess> Function(
+      String executable,
+      List<String> arguments, {
+      String? workingDirectory,
+    });
+
+class _SystemWorkerProcess implements WorkerProcess {
+  const _SystemWorkerProcess(this._process);
+
+  final Process _process;
+
+  @override
+  IOSink get stdin => _process.stdin;
+
+  @override
+  Stream<List<int>> get stdout => _process.stdout;
+
+  @override
+  Stream<List<int>> get stderr => _process.stderr;
+
+  @override
+  Future<int> get exitCode => _process.exitCode;
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) =>
+      _process.kill(signal);
+}
+
+Future<WorkerProcess> _startSystemWorkerProcess(
+  String executable,
+  List<String> arguments, {
+  String? workingDirectory,
+}) async {
+  final process = await Process.start(
+    executable,
+    arguments,
+    workingDirectory: workingDirectory,
+  );
+  return _SystemWorkerProcess(process);
+}
+
 class ProcessBridgeConnection implements BridgeConnection {
   const ProcessBridgeConnection({
     this.executable = 'python3',
     this.arguments = const <String>['bridge_worker.py'],
     this.workingDirectory,
-    WorkerStarter? starter,
-  }) : _starter = starter ?? _startWorkerProcess;
-
-  const ProcessBridgeConnection.withStarter(
-    WorkerStarter starter, {
-    this.executable = 'python3',
-    this.arguments = const <String>['bridge_worker.py'],
-    this.workingDirectory,
-  }) : _starter = starter;
+    WorkerProcessStarter? starter,
+  }) : _starter = starter ?? _startSystemWorkerProcess;
 
   final String executable;
   final List<String> arguments;
   final String? workingDirectory;
-  final WorkerStarter _starter;
+  final WorkerProcessStarter _starter;
 
   @override
   Stream<BridgeEvent> send(BridgeCommandRequest request) async* {
@@ -218,27 +261,23 @@ class BridgeClient {
   BridgeClient({required BridgeConnection connection})
     : _connection = connection;
 
-  factory BridgeClient.withStarter(
-    WorkerStarter starter, {
+  BridgeClient.withStarter(
+    WorkerProcessStarter starter, {
     String executable = 'python3',
     List<String> arguments = const <String>['bridge_worker.py'],
     String? workingDirectory,
-  }) {
-    return BridgeClient(
-      connection: ProcessBridgeConnection.withStarter(
-        starter,
-        executable: executable,
-        arguments: arguments,
-        workingDirectory: workingDirectory,
-      ),
-    );
-  }
+  }) : _connection = ProcessBridgeConnection(
+         executable: executable,
+         arguments: arguments,
+         workingDirectory: workingDirectory,
+         starter: starter,
+       );
 
   final BridgeConnection _connection;
-  final StreamController<BridgeEvent> _eventsController =
+  final StreamController<BridgeEvent> _events =
       StreamController<BridgeEvent>.broadcast();
 
-  Stream<BridgeEvent> get events => _eventsController.stream;
+  Stream<BridgeEvent> get events => _events.stream;
 
   Future<ReadinessResult> checkReadiness({
     required String engine,
@@ -252,7 +291,7 @@ class BridgeClient {
       ),
     );
     await for (final event in events) {
-      _eventsController.add(event);
+      _events.add(event);
       if (event.event == 'readiness.result') {
         return ReadinessResult.fromBridgeEvent(event);
       }
@@ -267,12 +306,40 @@ class BridgeClient {
     required List<String> mediaPaths,
     required String root,
     required String outDir,
-    required String engine,
+    String engine = 'whisper',
     bool diarize = false,
     String language = 'Korean',
     String task = 'transcribe',
     String outputFormat = 'txt',
-  }) async* {
+  }) {
+    final controller = StreamController<JobEventPayload>();
+    unawaited(
+      _runJob(
+        controller: controller,
+        mediaPaths: mediaPaths,
+        root: root,
+        outDir: outDir,
+        engine: engine,
+        diarize: diarize,
+        language: language,
+        task: task,
+        outputFormat: outputFormat,
+      ),
+    );
+    return controller.stream;
+  }
+
+  Future<void> _runJob({
+    required StreamController<JobEventPayload> controller,
+    required List<String> mediaPaths,
+    required String root,
+    required String outDir,
+    required String engine,
+    required bool diarize,
+    required String language,
+    required String task,
+    required String outputFormat,
+  }) async {
     final payload = <String, Object?>{
       'media_paths': mediaPaths,
       'root': root,
@@ -283,20 +350,27 @@ class BridgeClient {
       'task': task,
       'output_format': outputFormat,
     };
-    await for (final event in _connection.send(
-      BridgeCommandRequest(
-        id: 'job-${DateTime.now().microsecondsSinceEpoch}',
-        command: 'job.start',
-        payload: payload,
-      ),
-    )) {
-      _eventsController.add(event);
-      if (event.event == 'fatal') {
-        throw StateError('${event.payload['error']}');
+
+    try {
+      await for (final event in _connection.send(
+        BridgeCommandRequest(
+          id: 'job-${DateTime.now().microsecondsSinceEpoch}',
+          command: 'job.start',
+          payload: payload,
+        ),
+      )) {
+        _events.add(event);
+        if (event.event == 'fatal') {
+          throw StateError('${event.payload['error']}');
+        }
+        if (event.isJobEvent) {
+          controller.add(JobEventPayload.fromBridgeEvent(event));
+        }
       }
-      if (event.isJobEvent) {
-        yield JobEventPayload.fromBridgeEvent(event);
-      }
+      await controller.close();
+    } catch (error, stackTrace) {
+      controller.addError(error, stackTrace);
+      await controller.close();
     }
   }
 }

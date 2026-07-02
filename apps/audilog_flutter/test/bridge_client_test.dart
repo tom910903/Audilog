@@ -99,6 +99,8 @@ void main() {
     );
 
     final future = client.checkReadiness(engine: 'whisper', diarize: false);
+    await pumpEventQueue();
+
     expect(process.stdinLines.single, contains('readiness.check'));
     expect(process.stdinLines.single, contains('"engine":"whisper"'));
 
@@ -134,15 +136,16 @@ void main() {
     );
 
     final events = <String>[];
+    final jobEvents = <String>[];
     final sub = client.events.listen((event) => events.add(event.event));
-    final payloadsFuture = client
+    final jobSub = client
         .startJob(
           mediaPaths: ['/tmp/sample.m4a'],
           root: '/tmp',
           outDir: '/tmp/out',
-          engine: 'whisper',
         )
-        .toList();
+        .listen((event) => jobEvents.add(event.kind));
+    await pumpEventQueue();
 
     expect(process.stdinLines.single, contains('job.start'));
     process.emitJson({
@@ -174,6 +177,8 @@ void main() {
     await pumpEventQueue();
     expect(payloads.map((event) => event.kind), ['started', 'completed']);
     expect(events, containsAllInOrder(['job.started', 'job.completed']));
+    expect(jobEvents, containsAllInOrder(['started', 'completed']));
+    await jobSub.cancel();
     await sub.cancel();
     await process.close();
   });
