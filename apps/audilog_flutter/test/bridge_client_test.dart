@@ -100,7 +100,6 @@ void main() {
 
     final future = client.checkReadiness(engine: 'whisper', diarize: false);
     await pumpEventQueue();
-
     expect(process.stdinLines.single, contains('readiness.check'));
     expect(process.stdinLines.single, contains('"engine":"whisper"'));
 
@@ -144,7 +143,7 @@ void main() {
           root: '/tmp',
           outDir: '/tmp/out',
         )
-        .listen((event) => jobEvents.add(event.kind));
+        .toList();
     await pumpEventQueue();
 
     expect(process.stdinLines.single, contains('job.start'));
@@ -173,6 +172,7 @@ void main() {
       },
     });
 
+    await process.close();
     final payloads = await payloadsFuture;
     await pumpEventQueue();
     expect(payloads.map((event) => event.kind), ['started', 'completed']);
@@ -180,6 +180,5 @@ void main() {
     expect(jobEvents, containsAllInOrder(['started', 'completed']));
     await jobSub.cancel();
     await sub.cancel();
-    await process.close();
   });
 }
