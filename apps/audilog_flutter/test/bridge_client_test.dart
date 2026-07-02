@@ -67,10 +67,12 @@ class _FakeSink implements IOSink {
   void add(List<int> data) => lines.add(utf8.decode(data));
 
   @override
-  void addError(Object error, [StackTrace? stackTrace]) => throw UnimplementedError();
+  void addError(Object error, [StackTrace? stackTrace]) =>
+      throw UnimplementedError();
 
   @override
-  Future<void> addStream(Stream<List<int>> stream) => throw UnimplementedError();
+  Future<void> addStream(Stream<List<int>> stream) =>
+      throw UnimplementedError();
 
   @override
   Future<void> close() async {}
@@ -82,7 +84,8 @@ class _FakeSink implements IOSink {
   Future<void> flush() async {}
 
   @override
-  void writeAll(Iterable objects, [String separator = '']) => write(objects.join(separator));
+  void writeAll(Iterable objects, [String separator = '']) =>
+      write(objects.join(separator));
 
   @override
   void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
@@ -91,7 +94,9 @@ class _FakeSink implements IOSink {
 void main() {
   test('checkReadiness sends command and resolves readiness event', () async {
     final process = FakeWorkerProcess();
-    final client = BridgeClient.withStarter((_, __, {workingDirectory}) async => process);
+    final client = BridgeClient.withStarter(
+      (_, __, {workingDirectory}) async => process,
+    );
 
     final future = client.checkReadiness(engine: 'whisper', diarize: false);
     expect(process.stdinLines.single, contains('readiness.check'));
@@ -104,7 +109,14 @@ void main() {
       'payload': {
         'ok': true,
         'checks': [
-          {'key': 'ffmpeg', 'label': 'ffmpeg', 'ok': true, 'severity': 'required', 'message': 'ok', 'hint': ''},
+          {
+            'key': 'ffmpeg',
+            'label': 'ffmpeg',
+            'ok': true,
+            'severity': 'required',
+            'message': 'ok',
+            'hint': '',
+          },
         ],
       },
     });
@@ -117,27 +129,50 @@ void main() {
 
   test('startJob streams job events', () async {
     final process = FakeWorkerProcess();
-    final client = BridgeClient.withStarter((_, __, {workingDirectory}) async => process);
+    final client = BridgeClient.withStarter(
+      (_, __, {workingDirectory}) async => process,
+    );
 
     final events = <String>[];
     final sub = client.events.listen((event) => events.add(event.event));
-    await client.startJob(mediaPaths: ['/tmp/sample.m4a'], root: '/tmp', outDir: '/tmp/out');
+    final payloadsFuture = client
+        .startJob(
+          mediaPaths: ['/tmp/sample.m4a'],
+          root: '/tmp',
+          outDir: '/tmp/out',
+          engine: 'whisper',
+        )
+        .toList();
 
     expect(process.stdinLines.single, contains('job.start'));
     process.emitJson({
       'version': 1,
       'id': 'job-1',
       'event': 'job.started',
-      'payload': {'kind': 'started', 'index': 1, 'total': 1, 'message': '처리 시작', 'error': ''},
+      'payload': {
+        'kind': 'started',
+        'index': 1,
+        'total': 1,
+        'message': '처리 시작',
+        'error': '',
+      },
     });
     process.emitJson({
       'version': 1,
       'id': 'job-1',
       'event': 'job.completed',
-      'payload': {'kind': 'completed', 'index': 1, 'total': 1, 'message': '완료', 'error': ''},
+      'payload': {
+        'kind': 'completed',
+        'index': 1,
+        'total': 1,
+        'message': '완료',
+        'error': '',
+      },
     });
 
+    final payloads = await payloadsFuture;
     await pumpEventQueue();
+    expect(payloads.map((event) => event.kind), ['started', 'completed']);
     expect(events, containsAllInOrder(['job.started', 'job.completed']));
     await sub.cancel();
     await process.close();
