@@ -99,6 +99,7 @@ void main() {
     );
 
     final future = client.checkReadiness(engine: 'whisper', diarize: false);
+    await pumpEventQueue();
     expect(process.stdinLines.single, contains('readiness.check'));
     expect(process.stdinLines.single, contains('"engine":"whisper"'));
 
@@ -143,6 +144,7 @@ void main() {
           engine: 'whisper',
         )
         .toList();
+    await pumpEventQueue();
 
     expect(process.stdinLines.single, contains('job.start'));
     process.emitJson({
@@ -170,11 +172,11 @@ void main() {
       },
     });
 
+    await process.close();
     final payloads = await payloadsFuture;
     await pumpEventQueue();
     expect(payloads.map((event) => event.kind), ['started', 'completed']);
     expect(events, containsAllInOrder(['job.started', 'job.completed']));
     await sub.cancel();
-    await process.close();
   });
 }
