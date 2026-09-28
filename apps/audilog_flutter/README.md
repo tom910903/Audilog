@@ -23,20 +23,21 @@ You can also override the Python executable used for the worker:
 PYTHON=/path/to/python3 AUDILOG_REPO_ROOT=/path/to/Audilog flutter run -d macos
 ```
 
-## Current MVP behavior
+## Current desktop behavior
 
 - Checks Python worker readiness for `ffmpeg`, Whisper, WhisperX, and sherpa-related dependencies.
 - Accepts media files from the macOS picker or direct path input.
+- Supports the TUI-equivalent processing options: engine, language, transcribe/translate task, output format, keep audio, diarization, speakers, WhisperX model/device/compute type/batch size, and output directory.
 - Starts transcription through the JSONL bridge worker.
 - Displays readiness checks, job progress/completion events, and output file paths.
 - Leaves the existing Python CLI/TUI entry points unchanged.
 
-## Build and test
+## Build, test, and release gate
+
+From the repository root, run the release candidate gate:
 
 ```bash
-flutter analyze
-flutter test
-flutter build macos
+scripts/build_macos_release.sh
 ```
 
-The macOS build is currently intended for local/development use. Signing, notarization, and packaged distribution are separate release steps.
+The script runs Python/Flutter tests, analysis, format checks, `flutter build macos --release`, and creates `dist/macos/Audilog-macos-unsigned.zip`. The macOS app is unsandboxed so it can launch the repository-local Python worker and media tools. Developer ID signing and Apple notarization are credential-bound optional steps documented in `../../docs/release.md`.

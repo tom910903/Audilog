@@ -5,6 +5,8 @@ The TUI owns selection and rendering; this module owns per-file backend routing.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import importlib.util
+import sys
 from pathlib import Path
 from typing import Callable
 
@@ -59,9 +61,16 @@ def extract_wav(video: Path, wav_path: Path, run_cmd: CommandRunner) -> None:
     ])
 
 
+def whisper_command_prefix() -> list[str]:
+    """Return the most reliable Whisper command for the current Python runtime."""
+    if importlib.util.find_spec("whisper") is not None:
+        return [sys.executable, "-m", "whisper"]
+    return ["whisper"]
+
+
 def whisper_transcribe(mp3_path: Path, out_dir: Path, language: str, task: str, output_format: str, run_cmd: CommandRunner) -> None:
     run_cmd([
-        "whisper", str(mp3_path),
+        *whisper_command_prefix(), str(mp3_path),
         "--language", language,
         "--task", task,
         "--output_format", output_format,

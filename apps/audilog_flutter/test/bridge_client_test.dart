@@ -95,7 +95,7 @@ void main() {
   test('checkReadiness sends command and resolves readiness event', () async {
     final process = FakeWorkerProcess();
     final client = BridgeClient.withStarter(
-      (_, __, {workingDirectory}) async => process,
+      (_, __, {workingDirectory, environment}) async => process,
     );
 
     final future = client.checkReadiness(engine: 'whisper', diarize: false);
@@ -131,7 +131,7 @@ void main() {
   test('startJob streams job events', () async {
     final process = FakeWorkerProcess();
     final client = BridgeClient.withStarter(
-      (_, __, {workingDirectory}) async => process,
+      (_, __, {workingDirectory, environment}) async => process,
     );
 
     final events = <String>[];
@@ -178,4 +178,39 @@ void main() {
     expect(events, containsAllInOrder(['job.started', 'job.completed']));
     await sub.cancel();
   });
+  test(
+    'ProcessBridgeConnection passes environment to worker starter',
+    () async {
+      String? capturedWorkingDirectory;
+      Map<String, String>? capturedEnvironment;
+      final process = FakeWorkerProcess();
+      final client = BridgeClient.withStarter(
+        (_, __, {workingDirectory, environment}) async {
+          capturedWorkingDirectory = workingDirectory;
+          capturedEnvironment = environment;
+          return process;
+        },
+        workingDirectory: '/worker',
+        environment: const {
+          'SHERPA_ONNX_SEGMENTATION_MODEL': '/models/seg.onnx',
+        },
+      );
+
+      final future = client.checkReadiness(engine: 'bogus', diarize: false);
+      await pumpEventQueue();
+      process.emitJson({
+        'version': 1,
+        'event': 'readiness.result',
+        'payload': {'ok': false, 'checks': []},
+      });
+      await future;
+      await process.close();
+
+      expect(capturedWorkingDirectory, '/worker');
+      expect(
+        capturedEnvironment,
+        containsPair('SHERPA_ONNX_SEGMENTATION_MODEL', '/models/seg.onnx'),
+      );
+    },
+  );
 }

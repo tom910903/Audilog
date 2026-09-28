@@ -28,7 +28,7 @@ void main() {
   );
 
   test(
-    'FilePickerService treats cancelled picker as an empty selection',
+    'FilePickerService treats cancelled file picker as an empty selection',
     () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -44,6 +44,28 @@ void main() {
       final paths = await const FilePickerService().pickMediaFiles();
 
       expect(paths, isEmpty);
+    },
+  );
+
+  test(
+    'FilePickerService reads a selected folder path from platform channel',
+    () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(
+        () =>
+            messenger.setMockMethodCallHandler(audilogFilePickerChannel, null),
+      );
+      messenger.setMockMethodCallHandler(audilogFilePickerChannel, (
+        MethodCall call,
+      ) async {
+        expect(call.method, 'pickMediaFolder');
+        return '/tmp/media-folder';
+      });
+
+      final path = await const FilePickerService().pickMediaFolder();
+
+      expect(path, '/tmp/media-folder');
     },
   );
 }

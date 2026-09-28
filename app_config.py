@@ -1,6 +1,7 @@
 """Application-level configuration and command helpers for Audilog surfaces."""
 from __future__ import annotations
 
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -27,8 +28,11 @@ FORMATS = [
 
 
 def which_or_die(bin_name: str) -> None:
-    if shutil.which(bin_name) is None:
-        raise SystemExit(f"[ERROR] '{bin_name}' 가 PATH에 없습니다. 설치/경로를 확인하세요.")
+    if shutil.which(bin_name) is not None:
+        return
+    if bin_name == "whisper" and importlib.util.find_spec("whisper") is not None:
+        return
+    raise SystemExit(f"[ERROR] '{bin_name}' 가 PATH에 없습니다. 설치/경로를 확인하세요.")
 
 
 def run(cmd: list[str]) -> str:

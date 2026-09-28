@@ -13,6 +13,19 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(by_key["whisper"].ok)
         self.assertFalse(readiness_ok(checks))
 
+
+    def test_whisper_readiness_accepts_python_module_without_cli_wrapper(self):
+        checks = check_readiness(
+            engine="whisper",
+            which=lambda name: "/bin/ffmpeg" if name == "ffmpeg" else None,
+            module_exists=lambda name: name == "whisper",
+        )
+        by_key = {check.key: check for check in checks}
+
+        self.assertTrue(by_key["ffmpeg"].ok)
+        self.assertTrue(by_key["whisper"].ok)
+        self.assertTrue(readiness_ok(checks))
+
     def test_whisperx_readiness_uses_python_module_check(self):
         checks = check_readiness(
             engine="whisperx",

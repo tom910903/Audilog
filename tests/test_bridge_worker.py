@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import unittest
@@ -62,6 +63,52 @@ class BridgeWorkerTests(unittest.TestCase):
         self.assertEqual([event["event"] for event in events], ["job.started", "job.completed"])
         self.assertEqual(events[0]["payload"]["job"]["display_path"], "a.m4a")
         self.assertEqual(events[1]["payload"]["result"]["files"], ["/tmp/out/a/a.txt"])
+
+
+    def test_job_start_redirects_library_stdout_away_from_jsonl_protocol(self):
+        out = io.StringIO()
+        command = parse_command_line(
+            json.dumps({
+                "id": "j2",
+                "command": "job.start",
+                "payload": {"media_paths": ["/tmp/a.m4a"], "root": "/tmp", "out_dir": "/tmp/out"},
+            })
+        )
+
+        def fake_process_job_queue(jobs, cfg, *, run_cmd, on_event):
+            print("2026-07-06 21:55:03 - whisperx.vads.pyannote - INFO - noisy log")
+            on_event(JobEvent("completed", job=jobs[0], index=1, total=1, message="완료"))
+
+        with mock.patch("bridge_worker.process_job_queue", side_effect=fake_process_job_queue), contextlib.redirect_stdout(out):
+            handle_command(command, out)
+
+        raw_lines = out.getvalue().splitlines()
+        self.assertEqual(len(raw_lines), 1)
+        event = json.loads(raw_lines[0])
+        self.assertEqual(event["event"], "job.completed")
+
+
+    def test_relative_out_dir_is_resolved_outside_worker_bundle(self):
+        out = io.StringIO()
+        command = parse_command_line(
+            json.dumps({
+                "id": "j3",
+                "command": "job.start",
+                "payload": {"media_paths": ["/tmp/a.m4a"], "root": "/tmp", "out_dir": "out"},
+            })
+        )
+        captured = {}
+
+        def fake_process_job_queue(jobs, cfg, *, run_cmd, on_event):
+            captured["out_dir"] = cfg.out_dir
+            on_event(JobEvent("completed", job=jobs[0], index=1, total=1, message="완료"))
+
+        with mock.patch.dict("bridge_worker.os.environ", {"HOME": "/Users/tester"}, clear=True), mock.patch(
+            "bridge_worker.process_job_queue", side_effect=fake_process_job_queue
+        ):
+            handle_command(command, out)
+
+        self.assertEqual(captured["out_dir"], Path("/Users/tester/Documents/Audilog/out"))
 
     def test_run_worker_reports_protocol_errors_as_fatal(self):
         out = io.StringIO()

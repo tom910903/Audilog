@@ -2,6 +2,8 @@
 """JSONL worker process used by the future Flutter Audilog app."""
 from __future__ import annotations
 
+import contextlib
+import os
 import sys
 from pathlib import Path
 from typing import TextIO
@@ -18,9 +20,22 @@ def _bool_payload(payload: dict, key: str, default: bool = False) -> bool:
     return bool(value)
 
 
+def _default_output_root() -> Path:
+    home = Path(os.environ.get("HOME") or str(Path.home())).expanduser()
+    return home / "Documents" / "Audilog"
+
+
+def _resolve_output_dir(raw_value: object) -> Path:
+    raw = str(raw_value or "out").strip() or "out"
+    path = Path(raw).expanduser()
+    if path.is_absolute():
+        return path.resolve()
+    return (_default_output_root() / path).resolve()
+
+
 def _processing_config_from_payload(payload: dict) -> ProcessingConfig:
     root = Path(payload.get("root") or ".").expanduser().resolve()
-    out_dir = Path(payload.get("out_dir") or "out").expanduser().resolve()
+    out_dir = _resolve_output_dir(payload.get("out_dir"))
     return ProcessingConfig(
         root=root,
         out_dir=out_dir,
@@ -57,12 +72,13 @@ def handle_command(command: BridgeCommand, output: TextIO) -> None:
         root_value = command.payload.get("root")
         root = Path(root_value).expanduser().resolve() if root_value else None
         jobs = [Job.from_media_path(Path(str(path)), root=root) for path in media_paths]
-        process_job_queue(
-            jobs,
-            cfg,
-            run_cmd=run,
-            on_event=lambda event: emit(f"job.{event.kind}", job_event_payload(event)),
-        )
+        with contextlib.redirect_stdout(sys.stderr):
+            process_job_queue(
+                jobs,
+                cfg,
+                run_cmd=run,
+                on_event=lambda event: emit(f"job.{event.kind}", job_event_payload(event)),
+            )
         return
 
     if command.command == "shutdown":

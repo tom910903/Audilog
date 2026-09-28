@@ -9,6 +9,7 @@ typedef WorkerProcessStarter =
       String executable,
       List<String> arguments, {
       String? workingDirectory,
+      Map<String, String>? environment,
     });
 
 abstract class WorkerProcess {
@@ -45,12 +46,14 @@ Future<WorkerProcess> _startSystemWorkerProcess(
   String executable,
   List<String> arguments, {
   String? workingDirectory,
+  Map<String, String>? environment,
 }) async {
   return _SystemWorkerProcess(
     await Process.start(
       executable,
       arguments,
       workingDirectory: workingDirectory,
+      environment: environment,
     ),
   );
 }
@@ -84,12 +87,14 @@ class ProcessBridgeConnection implements BridgeConnection {
     this.executable = 'python3',
     this.arguments = const <String>['bridge_worker.py'],
     this.workingDirectory,
+    this.environment,
     WorkerProcessStarter? starter,
   }) : _starter = starter ?? _startSystemWorkerProcess;
 
   final String executable;
   final List<String> arguments;
   final String? workingDirectory;
+  final Map<String, String>? environment;
   final WorkerProcessStarter _starter;
 
   @override
@@ -98,6 +103,7 @@ class ProcessBridgeConnection implements BridgeConnection {
       executable,
       arguments,
       workingDirectory: workingDirectory,
+      environment: environment,
     );
     final stderrBuffer = StringBuffer();
     final stderrSubscription = process.stderr
@@ -215,10 +221,12 @@ class BridgeClient {
     String executable = 'python3',
     List<String> arguments = const <String>['bridge_worker.py'],
     String? workingDirectory,
+    Map<String, String>? environment,
   }) : _connection = ProcessBridgeConnection(
          executable: executable,
          arguments: arguments,
          workingDirectory: workingDirectory,
+         environment: environment,
          starter: starter,
        );
 
@@ -227,6 +235,10 @@ class BridgeClient {
       StreamController<BridgeEvent>.broadcast();
 
   Stream<BridgeEvent> get events => _events.stream;
+
+  Future<void> dispose() async {
+    await _events.close();
+  }
 
   Future<ReadinessResult> checkReadiness({
     required String engine,
@@ -260,6 +272,12 @@ class BridgeClient {
     String language = 'Korean',
     String task = 'transcribe',
     String outputFormat = 'txt',
+    bool keepAudio = false,
+    String speakers = '',
+    String whisperxModel = 'large-v2',
+    String whisperxDevice = 'auto',
+    String whisperxComputeType = 'auto',
+    int? whisperxBatchSize,
   }) async* {
     final payload = <String, Object?>{
       'media_paths': mediaPaths,
@@ -270,6 +288,12 @@ class BridgeClient {
       'language': language,
       'task': task,
       'output_format': outputFormat,
+      'keep_audio': keepAudio,
+      'speakers': speakers,
+      'whisperx_model': whisperxModel,
+      'whisperx_device': whisperxDevice,
+      'whisperx_compute_type': whisperxComputeType,
+      if (whisperxBatchSize != null) 'whisperx_batch_size': whisperxBatchSize,
     };
 
     await for (final event in _connection.send(

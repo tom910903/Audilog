@@ -83,23 +83,24 @@ flutter run -d macos
 AUDILOG_REPO_ROOT=/path/to/Audilog flutter run -d macos
 ```
 
-GUI에서 제공하는 현재 MVP 기능:
+GUI에서 제공하는 현재 데스크톱 기능:
 
 - `ffmpeg`, Whisper, WhisperX, sherpa 모델 readiness 확인
 - macOS 파일 선택 대화상자로 지원 미디어 파일 선택
-- 직접 파일 경로 입력
+- 직접 파일 경로 입력 및 출력 폴더 지정
+- TUI와 동일한 처리 옵션: 엔진, 언어, transcribe/translate, 출력 형식, 오디오 보관, 화자 분리
+- WhisperX 고급 옵션: 화자 수, 모델, 장치, compute type, batch size
 - Python JSONL worker를 통한 작업 시작 및 진행/완료 이벤트 표시
 - 생성된 output file 경로 표시
 
-로컬 macOS 앱 빌드:
+릴리즈 후보 빌드와 로컬 배포 zip 생성:
 
 ```bash
-cd apps/audilog_flutter
-flutter build macos
-open build/macos/Build/Products/Release/audilog_flutter.app
+scripts/build_macos_release.sh
+open apps/audilog_flutter/build/macos/Build/Products/Release/Audilog.app
 ```
 
-> 현재 빌드는 개발/로컬 실행용입니다. signed/notarized 배포 패키징은 별도 단계입니다.
+성공하면 Python worker가 `Audilog.app/Contents/Resources/audilog_worker`에 포함되고 `dist/macos/Audilog-macos-unsigned.zip`가 생성됩니다. Apple Developer ID 서명/공증은 `docs/release.md`의 `CODESIGN_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_SPECIFIC_PASSWORD` 게이트를 사용합니다. 현재 macOS 앱은 로컬 Python worker와 `ffmpeg`/Whisper 계열 도구 실행을 위해 unsandboxed 릴리즈 트랙을 사용합니다.
 
 ## 네 가지 실행 트랙
 

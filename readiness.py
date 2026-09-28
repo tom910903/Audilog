@@ -49,13 +49,20 @@ def check_readiness(
 
     if engine == "whisper":
         whisper_path = which("whisper")
+        has_whisper_module = module_exists("whisper")
         checks.append(ReadinessCheck(
             key="whisper",
-            label="Whisper CLI",
-            ok=whisper_path is not None,
+            label="Whisper",
+            ok=whisper_path is not None or has_whisper_module,
             severity="required",
-            message="Whisper CLI 사용 가능" if whisper_path else "whisper 명령이 PATH에 없습니다.",
-            hint="기본 requirements 설치 또는 openai-whisper 설치 상태를 확인하세요." if not whisper_path else "",
+            message=(
+                "Whisper 사용 가능"
+                if whisper_path is not None or has_whisper_module
+                else "whisper 명령 또는 Python 모듈이 없습니다."
+            ),
+            hint="기본 requirements 설치 또는 openai-whisper 설치 상태를 확인하세요."
+            if whisper_path is None and not has_whisper_module
+            else "",
         ))
     elif engine == "whisperx":
         has_whisperx = module_exists("whisperx")

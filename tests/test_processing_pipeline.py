@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 from unittest import mock
 
 from processing_pipeline import ProcessingConfig, ProcessingPipelineError, process_video
@@ -23,10 +24,11 @@ class ProcessingPipelineTests(unittest.TestCase):
                 return ""
 
             cfg = ProcessingConfig(root=root, out_dir=out_dir, engine="whisper", keep_audio=True)
-            result = process_video(video, cfg, run_cmd=run_cmd)
+            with mock.patch("processing_pipeline.whisper_command_prefix", return_value=[sys.executable, "-m", "whisper"]):
+                result = process_video(video, cfg, run_cmd=run_cmd)
 
         self.assertEqual(commands[0][0], "ffmpeg")
-        self.assertEqual(commands[1][0], "whisper")
+        self.assertEqual(commands[1][:3], [sys.executable, "-m", "whisper"])
         self.assertTrue(any(path.name == "sample.mp3" for path in result.files))
 
     def test_whisperx_no_diarization_does_not_read_sherpa_env(self):
