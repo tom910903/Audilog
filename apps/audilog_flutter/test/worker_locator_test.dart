@@ -143,4 +143,40 @@ void main() {
     expect(env['SHERPA_ONNX_SEGMENTATION_MODEL'], '/custom/segmentation.onnx');
     expect(env['SHERPA_ONNX_EMBEDDING_MODEL'], '/custom/embedding.onnx');
   });
+
+  test('finds pkg-installed runtime venv and sherpa models', () async {
+    final runtime = await Directory.systemTemp.createTemp('audilog_runtime_');
+    addTearDown(() => runtime.delete(recursive: true));
+    final python = File('${runtime.path}/.venv-whisperx/bin/python')
+      ..createSync(recursive: true);
+    final models = Directory('${runtime.path}/models/sherpa-onnx')
+      ..createSync(recursive: true);
+    File('${models.path}/segmentation.onnx').writeAsStringSync('seg');
+    File('${models.path}/embedding.onnx').writeAsStringSync('emb');
+    const executable = '/Applications/Audilog.app/Contents/MacOS/Audilog';
+    const workerDirectory =
+        '/Applications/Audilog.app/Contents/Resources/audilog_worker';
+
+    expect(
+      resolvePythonExecutable(
+        envPython: null,
+        currentDirectory: '/',
+        resolvedExecutable: executable,
+        workerDirectory: workerDirectory,
+        runtimeDirectory: runtime.path,
+      ),
+      python.path,
+    );
+    final env = resolveWorkerEnvironment(
+      baseEnvironment: const {},
+      currentDirectory: '/',
+      resolvedExecutable: executable,
+      workerDirectory: workerDirectory,
+      runtimeDirectory: runtime.path,
+    );
+    expect(
+      env['SHERPA_ONNX_SEGMENTATION_MODEL'],
+      '${models.path}/segmentation.onnx',
+    );
+  });
 }

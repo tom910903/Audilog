@@ -2,6 +2,8 @@ import 'dart:io';
 
 const bundledWorkerDirectoryName = 'audilog_worker';
 const workerEntrypoint = 'bridge_worker.py';
+// Where the macOS .pkg postinstall creates the venv and sherpa models.
+const installedRuntimeDirectory = '/Library/Application Support/Audilog';
 
 String resolveWorkerDirectory({
   required String? envRepoRoot,
@@ -38,6 +40,7 @@ String resolvePythonExecutable({
   required String currentDirectory,
   required String resolvedExecutable,
   required String workerDirectory,
+  String runtimeDirectory = installedRuntimeDirectory,
 }) {
   final explicitPython = envPython?.trim();
   if (explicitPython != null && explicitPython.isNotEmpty) {
@@ -48,6 +51,7 @@ String resolvePythonExecutable({
     currentDirectory,
     resolvedExecutable,
     workerDirectory,
+    runtimeDirectory,
   )) {
     final whisperxPython = File('${root.path}/.venv-whisperx/bin/python');
     if (whisperxPython.existsSync()) {
@@ -68,6 +72,7 @@ Map<String, String> resolveWorkerEnvironment({
   required String resolvedExecutable,
   required String workerDirectory,
   String? pythonExecutable,
+  String runtimeDirectory = installedRuntimeDirectory,
 }) {
   final environment = Map<String, String>.from(baseEnvironment);
   _prependUsefulPathEntries(environment, pythonExecutable);
@@ -80,6 +85,7 @@ Map<String, String> resolveWorkerEnvironment({
     currentDirectory,
     resolvedExecutable,
     workerDirectory,
+    runtimeDirectory,
   )) {
     final segmentation = File(
       '${root.path}/models/sherpa-onnx/segmentation.onnx',
@@ -125,6 +131,7 @@ Iterable<Directory> _candidateRoots(
   String currentDirectory,
   String resolvedExecutable,
   String workerDirectory,
+  String runtimeDirectory,
 ) sync* {
   final seen = <String>{};
   for (final raw in <String>[
@@ -149,6 +156,9 @@ Iterable<Directory> _candidateRoots(
       }
       cursor = parent;
     }
+  }
+  if (seen.add(runtimeDirectory)) {
+    yield Directory(runtimeDirectory);
   }
 }
 

@@ -6,6 +6,8 @@ FLUTTER_DIR="$ROOT_DIR/apps/audilog_flutter"
 APP_PATH="$FLUTTER_DIR/build/macos/Build/Products/Release/Audilog.app"
 DIST_DIR="$ROOT_DIR/dist/macos"
 ZIP_PATH="$DIST_DIR/Audilog-macos-unsigned.zip"
+PKG_PATH="$DIST_DIR/Audilog-macos.pkg"
+PKG_WORK_DIR="$ROOT_DIR/build/pkg"
 WORKER_RESOURCE_DIR="$APP_PATH/Contents/Resources/audilog_worker"
 WORKER_FILES=(
   bridge_worker.py
@@ -87,4 +89,32 @@ else
   echo "[release-gate] Apple notarization skipped; set APPLE_ID, APPLE_TEAM_ID, and APPLE_APP_SPECIFIC_PASSWORD to enable notarytool"
 fi
 
-echo "[release-gate] Done: $ZIP_PATH"
+echo "[release-gate] Building installer pkg: $PKG_PATH"
+rm -rf "$PKG_WORK_DIR"
+mkdir -p "$PKG_WORK_DIR/root" "$PKG_WORK_DIR/scripts"
+ditto "$APP_PATH" "$PKG_WORK_DIR/root/Audilog.app"
+cp "$ROOT_DIR/packaging/macos/postinstall" "$PKG_WORK_DIR/scripts/postinstall"
+cp "$ROOT_DIR/requirements-whisperx-sherpa.txt" "$PKG_WORK_DIR/scripts/"
+pkgbuild --analyze --root "$PKG_WORK_DIR/root" "$PKG_WORK_DIR/component.plist"
+# Relocatable bundles make Installer "upgrade" a stray build copy instead of /Applications.
+plutil -replace 0.BundleIsRelocatable -bool NO "$PKG_WORK_DIR/component.plist"
+APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
+rm -f "$PKG_PATH"
+pkgbuild \
+  --root "$PKG_WORK_DIR/root" \
+  --component-plist "$PKG_WORK_DIR/component.plist" \
+  --scripts "$PKG_WORK_DIR/scripts" \
+  --identifier com.tom910903.audilog \
+  --version "$APP_VERSION" \
+  --install-location /Applications \
+  "$PKG_PATH"
+
+if [[ -n "${INSTALLER_IDENTITY:-}" ]]; then
+  echo "[release-gate] Signing pkg with INSTALLER_IDENTITY"
+  productsign --sign "$INSTALLER_IDENTITY" "$PKG_PATH" "$PKG_PATH.signed"
+  mv "$PKG_PATH.signed" "$PKG_PATH"
+else
+  echo "[release-gate] INSTALLER_IDENTITY not set; pkg is unsigned"
+fi
+
+echo "[release-gate] Done: $ZIP_PATH, $PKG_PATH"

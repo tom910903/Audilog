@@ -62,3 +62,37 @@ def test_release_script_bundles_python_worker_dependencies() -> None:
     ]:
         assert filename in contents
     assert "audilog_worker" in contents
+
+
+POSTINSTALL = ROOT / "packaging/macos/postinstall"
+
+
+def test_release_script_builds_installer_pkg_with_postinstall() -> None:
+    contents = RELEASE_SCRIPT.read_text()
+
+    for fragment in [
+        "pkgbuild",
+        "BundleIsRelocatable",
+        "--component-plist",
+        "--install-location /Applications",
+        "packaging/macos/postinstall",
+        "requirements-whisperx-sherpa.txt",
+        "Audilog-macos.pkg",
+        "INSTALLER_IDENTITY",
+        "productsign",
+    ]:
+        assert fragment in contents
+
+
+def test_postinstall_installs_runtime_where_app_looks_for_it() -> None:
+    contents = POSTINSTALL.read_text()
+
+    assert "/Library/Application Support/Audilog" in contents
+    assert ".venv-whisperx" in contents
+    assert "requirements-whisperx-sherpa.txt" in contents
+    assert "openai-whisper" in contents
+    assert "imageio-ffmpeg" in contents
+    assert "models/sherpa-onnx" in contents
+    assert "3.13 3.12 3.11 3.10" in contents
+    # The CLT /usr/bin/python3 is 3.9, too old for WhisperX.
+    assert "/usr/bin/python3" not in contents
