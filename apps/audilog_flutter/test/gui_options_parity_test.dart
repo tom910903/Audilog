@@ -7,7 +7,9 @@ void main() {
   test(
     'Flutter language options match Python app_config LANGUAGES exactly',
     () {
-      final appConfig = File('../../app_config.py').readAsStringSync();
+      final appConfig = File(
+        '../../audilog/core/app_config.py',
+      ).readAsStringSync();
       final languageBlock = RegExp(
         r'LANGUAGES = \[(.*?)\]',
         dotAll: true,

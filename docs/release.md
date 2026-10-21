@@ -15,7 +15,7 @@ The script runs:
 1. Python regression tests and compile checks.
 2. Flutter static analysis, widget/unit tests, and format check.
 3. `flutter build macos --release`.
-4. The Python worker copied into `Audilog.app/Contents/Resources/audilog_worker`.
+4. The Python worker (`bridge_worker.py` plus the `audilog/` package) copied into `Audilog.app/Contents/Resources/audilog_worker`.
 5. A distributable local zip at `dist/macos/Audilog-macos-unsigned.zip`.
 6. An installer at `dist/macos/Audilog-macos.pkg` that installs the app to `/Applications` and runs `packaging/macos/postinstall`.
 

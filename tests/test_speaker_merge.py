@@ -1,6 +1,6 @@
 import unittest
 
-from speaker_merge import (
+from audilog.diarization.speaker_merge import (
     SpeakerTurn,
     assign_speakers,
     assign_speakers_to_segments,

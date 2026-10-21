@@ -6,8 +6,8 @@ from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from typing import Any
 
-from job_queue import JobEvent
-from readiness import ReadinessCheck
+from audilog.pipeline.job_queue import JobEvent
+from audilog.core.readiness import ReadinessCheck
 
 PROTOCOL_VERSION = 1
 

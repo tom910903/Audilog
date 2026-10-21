@@ -6,9 +6,9 @@ import argparse
 import logging
 from pathlib import Path
 
-from app_config import Config, _env_choice, run, which_or_die
-from direct_media_runner import process_media_file_direct
-from media_utils import MEDIA_EXTS, is_media
+from audilog.core.app_config import Config, _env_choice, run, which_or_die
+from audilog.pipeline.direct_media_runner import process_media_file_direct
+from audilog.core.media_utils import MEDIA_EXTS, is_media
 
 # 로깅 설정
 logging.basicConfig(
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 def launch_tui(cfg: Config) -> None:
     """Launch the Textual TUI lazily so direct CLI use has no TUI dependency."""
-    from tui_app import WhisperTreeApp
+    from audilog.tui import WhisperTreeApp
 
     WhisperTreeApp(cfg).run()
 

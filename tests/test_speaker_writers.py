@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from speaker_writers import format_timestamp, write_speaker_json, write_speaker_txt, write_whisperx_json
+from audilog.diarization.speaker_writers import format_timestamp, write_speaker_json, write_speaker_txt, write_whisperx_json
 
 
 class SpeakerWriterTests(unittest.TestCase):

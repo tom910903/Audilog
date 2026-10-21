@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from processing_pipeline import ProcessingConfig
+from audilog.pipeline.processing_pipeline import ProcessingConfig
 
 
 def processing_config_from_app_config(cfg: Any) -> ProcessingConfig:

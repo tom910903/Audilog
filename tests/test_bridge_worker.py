@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bridge_protocol import encode_event, parse_command_line
-from bridge_worker import handle_command, run_worker
-from job_queue import JobEvent, Job
-from processing_pipeline import ProcessingResult
+from audilog.bridge.protocol import encode_event, parse_command_line
+from audilog.bridge.worker import handle_command, run_worker
+from audilog.pipeline.job_queue import JobEvent, Job
+from audilog.pipeline.processing_pipeline import ProcessingResult
 
 
 class BridgeWorkerTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class BridgeWorkerTests(unittest.TestCase):
     def test_readiness_check_outputs_structured_event(self):
         out = io.StringIO()
         command = parse_command_line('{"id":"r1","command":"readiness.check","payload":{"engine":"whisper"}}')
-        with mock.patch("bridge_worker.check_readiness", return_value=[]):
+        with mock.patch("audilog.bridge.worker.check_readiness", return_value=[]):
             handle_command(command, out)
 
         events = self.read_events(out)
@@ -56,7 +56,7 @@ class BridgeWorkerTests(unittest.TestCase):
                 result=ProcessingResult(output_dir=Path("/tmp/out/a"), files=(Path("/tmp/out/a/a.txt"),)),
             ))
 
-        with mock.patch("bridge_worker.process_job_queue", side_effect=fake_process_job_queue):
+        with mock.patch("audilog.bridge.worker.process_job_queue", side_effect=fake_process_job_queue):
             handle_command(command, out)
 
         events = self.read_events(out)
@@ -79,7 +79,7 @@ class BridgeWorkerTests(unittest.TestCase):
             print("2026-07-06 21:55:03 - whisperx.vads.pyannote - INFO - noisy log")
             on_event(JobEvent("completed", job=jobs[0], index=1, total=1, message="완료"))
 
-        with mock.patch("bridge_worker.process_job_queue", side_effect=fake_process_job_queue), contextlib.redirect_stdout(out):
+        with mock.patch("audilog.bridge.worker.process_job_queue", side_effect=fake_process_job_queue), contextlib.redirect_stdout(out):
             handle_command(command, out)
 
         raw_lines = out.getvalue().splitlines()
@@ -103,8 +103,8 @@ class BridgeWorkerTests(unittest.TestCase):
             captured["out_dir"] = cfg.out_dir
             on_event(JobEvent("completed", job=jobs[0], index=1, total=1, message="완료"))
 
-        with mock.patch.dict("bridge_worker.os.environ", {"HOME": "/Users/tester"}, clear=True), mock.patch(
-            "bridge_worker.process_job_queue", side_effect=fake_process_job_queue
+        with mock.patch.dict("audilog.bridge.worker.os.environ", {"HOME": "/Users/tester"}, clear=True), mock.patch(
+            "audilog.bridge.worker.process_job_queue", side_effect=fake_process_job_queue
         ):
             handle_command(command, out)
 

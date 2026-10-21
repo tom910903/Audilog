@@ -9,19 +9,6 @@ ZIP_PATH="$DIST_DIR/Audilog-macos-unsigned.zip"
 PKG_PATH="$DIST_DIR/Audilog-macos.pkg"
 PKG_WORK_DIR="$ROOT_DIR/build/pkg"
 WORKER_RESOURCE_DIR="$APP_PATH/Contents/Resources/audilog_worker"
-WORKER_FILES=(
-  bridge_worker.py
-  app_config.py
-  bridge_protocol.py
-  job_queue.py
-  processing_pipeline.py
-  readiness.py
-  path_utils.py
-  whisperx_runner.py
-  sherpa_diarizer.py
-  speaker_merge.py
-  speaker_writers.py
-)
 
 cd "$ROOT_DIR"
 
@@ -29,14 +16,7 @@ echo "[release-gate] Python tests"
 python3 -m pytest -q
 
 echo "[release-gate] Python compile check"
-python3 -m py_compile \
-  app_config.py \
-  bridge_protocol.py \
-  bridge_worker.py \
-  job_queue.py \
-  readiness.py \
-  tui_app.py \
-  whisper_tree.py
+python3 -m compileall -q audilog bridge_worker.py whisper_tree.py
 
 cd "$FLUTTER_DIR"
 
@@ -60,9 +40,8 @@ fi
 echo "[release-gate] Bundling Python worker into $WORKER_RESOURCE_DIR"
 rm -rf "$WORKER_RESOURCE_DIR"
 mkdir -p "$WORKER_RESOURCE_DIR"
-for worker_file in "${WORKER_FILES[@]}"; do
-  cp "$ROOT_DIR/$worker_file" "$WORKER_RESOURCE_DIR/$worker_file"
-done
+cp "$ROOT_DIR/bridge_worker.py" "$WORKER_RESOURCE_DIR/"
+rsync -a --exclude __pycache__ "$ROOT_DIR/audilog" "$WORKER_RESOURCE_DIR/"
 
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
   echo "[release-gate] Code signing with CODESIGN_IDENTITY"

@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from job_queue import Job, process_job_queue
-from processing_pipeline import ProcessingConfig, ProcessingResult
+from audilog.pipeline.job_queue import Job, process_job_queue
+from audilog.pipeline.processing_pipeline import ProcessingConfig, ProcessingResult
 
 
 class JobQueueTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class JobQueueTests(unittest.TestCase):
                 status("오디오 추출 중...")
                 return ProcessingResult(output_dir=cfg.out_dir / "voice", files=(cfg.out_dir / "voice" / "voice.txt",))
 
-            with mock.patch("job_queue.process_video", side_effect=fake_process):
+            with mock.patch("audilog.pipeline.job_queue.process_video", side_effect=fake_process):
                 process_job_queue(
                     [Job.from_media_path(media, root=root)],
                     self.make_cfg(root),
@@ -49,7 +49,7 @@ class JobQueueTests(unittest.TestCase):
                     raise RuntimeError("boom")
                 return ProcessingResult(output_dir=cfg.out_dir / video.stem, files=())
 
-            with mock.patch("job_queue.process_video", side_effect=fake_process):
+            with mock.patch("audilog.pipeline.job_queue.process_video", side_effect=fake_process):
                 process_job_queue(
                     [Job.from_media_path(first, root=root), Job.from_media_path(second, root=root)],
                     self.make_cfg(root),

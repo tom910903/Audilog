@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from speaker_merge import SpeakerTurn
+from audilog.diarization.speaker_merge import SpeakerTurn
 
 DEFAULT_CLUSTER_THRESHOLD = 0.5
 EXPECTED_SAMPLE_RATE = 16000

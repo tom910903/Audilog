@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Literal
 
-from processing_pipeline import CommandRunner, ProcessingConfig, ProcessingResult, process_video
+from audilog.pipeline.processing_pipeline import CommandRunner, ProcessingConfig, ProcessingResult, process_video
 
 JobEventKind = Literal["queued", "started", "status", "completed", "failed", "cancelled"]
 EventSink = Callable[["JobEvent"], None]

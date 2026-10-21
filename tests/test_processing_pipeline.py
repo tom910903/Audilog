@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 from unittest import mock
 
-from processing_pipeline import ProcessingConfig, ProcessingPipelineError, process_video
+from audilog.pipeline.processing_pipeline import ProcessingConfig, ProcessingPipelineError, process_video
 
 
 class ProcessingPipelineTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class ProcessingPipelineTests(unittest.TestCase):
                 return ""
 
             cfg = ProcessingConfig(root=root, out_dir=out_dir, engine="whisper", keep_audio=True)
-            with mock.patch("processing_pipeline.whisper_command_prefix", return_value=[sys.executable, "-m", "whisper"]):
+            with mock.patch("audilog.pipeline.processing_pipeline.whisper_command_prefix", return_value=[sys.executable, "-m", "whisper"]):
                 result = process_video(video, cfg, run_cmd=run_cmd)
 
         self.assertEqual(commands[0][0], "ffmpeg")
@@ -46,8 +46,8 @@ class ProcessingPipelineTests(unittest.TestCase):
 
             fake_result = {"language": "ko", "segments": [{"start": 0, "end": 1, "text": "hi", "words": []}]}
             cfg = ProcessingConfig(root=root, out_dir=out_dir, engine="whisperx", diarize=False)
-            with mock.patch("whisperx_runner.run_whisperx_transcribe_align", return_value=fake_result), mock.patch(
-                "sherpa_diarizer.options_from_env", side_effect=AssertionError("sherpa env should not be read")
+            with mock.patch("audilog.diarization.whisperx_runner.run_whisperx_transcribe_align", return_value=fake_result), mock.patch(
+                "audilog.diarization.sherpa_diarizer.options_from_env", side_effect=AssertionError("sherpa env should not be read")
             ):
                 result = process_video(video, cfg, run_cmd=run_cmd)
 
@@ -72,7 +72,7 @@ class ProcessingPipelineTests(unittest.TestCase):
 
             fake_result = {"language": "ko", "segments": [{"start": 0, "end": 1, "text": "hi", "words": []}]}
             cfg = ProcessingConfig(root=root, out_dir=out_dir, engine="whisperx", diarize=False)
-            with mock.patch("whisperx_runner.run_whisperx_transcribe_align", return_value=fake_result):
+            with mock.patch("audilog.diarization.whisperx_runner.run_whisperx_transcribe_align", return_value=fake_result):
                 result = process_video(audio, cfg, run_cmd=run_cmd)
 
             self.assertEqual(commands[0][0], "ffmpeg")

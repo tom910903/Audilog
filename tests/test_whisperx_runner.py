@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from whisperx_runner import (
+from audilog.diarization.whisperx_runner import (
     WhisperXOptions,
     WhisperXRunnerError,
     normalize_result,
@@ -56,7 +56,7 @@ class WhisperXRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             audio = Path(tmp) / "audio.wav"
             audio.write_bytes(b"dummy")
-            with mock.patch("whisperx_runner._import_whisperx", side_effect=WhisperXRunnerError("whisperx is not installed; install optional diarization dependencies from requirements-whisperx-sherpa.txt")):
+            with mock.patch("audilog.diarization.whisperx_runner._import_whisperx", side_effect=WhisperXRunnerError("whisperx is not installed; install optional diarization dependencies from requirements-whisperx-sherpa.txt")):
                 with self.assertRaises(WhisperXRunnerError) as ctx:
                     run_whisperx_transcribe_align(audio, WhisperXOptions())
         self.assertIn("requirements-whisperx-sherpa.txt", str(ctx.exception))
@@ -79,8 +79,8 @@ class WhisperXRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             audio = Path(tmp) / "audio.wav"
             audio.write_bytes(b"dummy")
-            with mock.patch("whisperx_runner._import_whisperx", return_value=fake_whisperx), mock.patch(
-                "whisperx_runner._import_torch", return_value=fake_torch
+            with mock.patch("audilog.diarization.whisperx_runner._import_whisperx", return_value=fake_whisperx), mock.patch(
+                "audilog.diarization.whisperx_runner._import_torch", return_value=fake_torch
             ):
                 result = run_whisperx_transcribe_align(audio, WhisperXOptions(language="Korean"))
         self.assertEqual(result["language"], "ko")

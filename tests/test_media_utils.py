@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from media_utils import expand_selection_to_media, expand_selection_to_videos, is_media, is_video
+from audilog.core.media_utils import expand_selection_to_media, expand_selection_to_videos, is_media, is_video
 
 
 class MediaUtilsTests(unittest.TestCase):

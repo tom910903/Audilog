@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from readiness import check_readiness, readiness_ok
+from audilog.core.readiness import check_readiness, readiness_ok
 
 
 class ReadinessTests(unittest.TestCase):
@@ -44,8 +44,8 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(readiness_ok(checks))
 
     def test_diarize_reports_sherpa_model_configuration(self):
-        with mock.patch("sherpa_diarizer.options_from_env") as options, mock.patch(
-            "sherpa_diarizer.validate_options", side_effect=RuntimeError("missing models")
+        with mock.patch("audilog.diarization.sherpa_diarizer.options_from_env") as options, mock.patch(
+            "audilog.diarization.sherpa_diarizer.validate_options", side_effect=RuntimeError("missing models")
         ):
             options.return_value = object()
             checks = check_readiness(

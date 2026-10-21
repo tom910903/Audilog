@@ -218,6 +218,23 @@ out/
         └── <파일명>.txt      # 선택한 형식에 따라 다름
 ```
 
+## 프로젝트 구조
+
+```
+whisper_tree.py          # CLI/TUI 진입점
+bridge_worker.py         # Flutter 앱이 실행하는 JSONL worker 진입점
+audilog/
+  core/                  # 설정(app_config), 경로/미디어 유틸, readiness 점검
+  pipeline/              # ffmpeg → whisper 처리 파이프라인, 작업 큐
+  diarization/           # WhisperX 실행, sherpa-onnx 화자 구분, 화자 병합/출력
+  bridge/                # JSONL 프로토콜과 worker 로직
+  tui.py                 # Textual TUI
+apps/audilog_flutter/    # Flutter macOS GUI
+packaging/macos/         # .pkg 설치 스크립트(postinstall)
+scripts/                 # 릴리스 빌드 스크립트
+tests/                   # Python 테스트
+```
+
 ## 기술 스택
 
 | 구성 요소 | 기술 |

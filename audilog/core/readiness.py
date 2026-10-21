@@ -96,7 +96,7 @@ def check_readiness(
         ))
 
         try:
-            from sherpa_diarizer import options_from_env, validate_options
+            from audilog.diarization.sherpa_diarizer import options_from_env, validate_options
 
             validate_options(options_from_env())
         except Exception as exc:  # noqa: BLE001 - readiness should report configuration failures.

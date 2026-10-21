@@ -4,8 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from processing_config_utils import processing_config_from_app_config
-from processing_pipeline import process_video
+from audilog.pipeline.processing_config_utils import processing_config_from_app_config
+from audilog.pipeline.processing_pipeline import process_video
 
 CommandRunner = Callable[[list[str]], str]
 

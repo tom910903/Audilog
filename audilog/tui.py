@@ -5,10 +5,10 @@ import logging
 from pathlib import Path
 from typing import List, Optional, Set
 
-from app_config import Config, ENGINES, FORMATS, LANGUAGES, TASKS, run
-from job_queue import Job, JobEvent, process_job_queue
-from media_utils import expand_selection_to_media, is_media
-from processing_config_utils import processing_config_from_app_config
+from audilog.core.app_config import Config, ENGINES, FORMATS, LANGUAGES, TASKS, run
+from audilog.pipeline.job_queue import Job, JobEvent, process_job_queue
+from audilog.core.media_utils import expand_selection_to_media, is_media
+from audilog.pipeline.processing_config_utils import processing_config_from_app_config
 
 logger = logging.getLogger(__name__)
 
@@ -19,100 +19,6 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Header, Footer, Static, Tree, Select, Input, Switch, Label, ProgressBar
 from textual.widgets.tree import TreeNode
 from textual.worker import Worker, get_current_worker
-
-# Whisper 옵션 상수
-LANGUAGES = [
-    ("Korean", "Korean"), ("English", "English"), ("Japanese", "Japanese"),
-    ("Chinese", "Chinese"), ("Spanish", "Spanish"), ("French", "French"),
-    ("German", "German"), ("Italian", "Italian"), ("Portuguese", "Portuguese"),
-    ("Russian", "Russian"), ("Arabic", "Arabic"), ("Hindi", "Hindi"),
-]
-
-TASKS = [("transcribe", "transcribe"), ("translate", "translate")]
-
-ENGINES = [("whisper", "whisper"), ("whisperx", "whisperx")]
-
-
-FORMATS = [
-    ("txt", "txt"), ("srt", "srt"), ("vtt", "vtt"),
-    ("tsv", "tsv"), ("json", "json"), ("all", "all"),
-]
-
-
-def which_or_die(bin_name: str):
-    if shutil.which(bin_name) is None:
-        raise SystemExit(f"[ERROR] '{bin_name}' 가 PATH에 없습니다. 설치/경로를 확인하세요.")
-
-
-def run(cmd: list[str]) -> str:
-    """외부 명령어 실행 (보안: 민감 정보 노출 최소화)"""
-    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    if p.returncode != 0:
-        # 보안: 전체 명령어 대신 실행 파일명만 표시
-        raise RuntimeError(
-            f"'{cmd[0]}' 실행 실패 (exit code: {p.returncode})"
-        )
-    return p.stdout
-
-
-
-def _env_int(name: str) -> Optional[int]:
-    value = os.environ.get(name, "").strip()
-    if not value:
-        return None
-    try:
-        parsed = int(value)
-    except ValueError as exc:
-        raise SystemExit(f"[ERROR] {name} must be an integer") from exc
-    if parsed <= 0:
-        raise SystemExit(f"[ERROR] {name} must be a positive integer")
-    return parsed
-
-
-def _env_choice(name: str, default: str, allowed: set[str]) -> str:
-    value = os.environ.get(name, default).strip() or default
-    if value not in allowed:
-        raise SystemExit(f"[ERROR] {name} must be one of: {', '.join(sorted(allowed))}")
-    return value
-
-
-
-
-def _env_path(name: str, default: Path) -> Path:
-    value = os.environ.get(name, "").strip()
-    if not value:
-        return default
-    return Path(value).expanduser().resolve()
-
-
-def _env_bool(name: str, default: bool = False) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    if not value:
-        return default
-    if value in {"1", "true", "yes", "on"}:
-        return True
-    if value in {"0", "false", "no", "off"}:
-        return False
-    raise SystemExit(f"[ERROR] {name} must be one of: 1/0, true/false, yes/no, on/off")
-
-
-@dataclass
-class Config:
-    root: Path
-    out_dir: Path = _env_path("WHISPER_TREE_OUT_DIR", Path("out").resolve())
-    language: str = "Korean"
-    task: str = "transcribe"
-    output_format: str = "txt"
-    keep_mp3: bool = False
-    engine: str = _env_choice("WHISPER_TREE_ENGINE", "whisper", {"whisper", "whisperx"})
-    diarize: bool = _env_bool("WHISPER_TREE_DIARIZE", False)
-    speakers: str = os.environ.get("WHISPER_TREE_SPEAKERS", "")
-    whisperx_model: str = os.environ.get("WHISPERX_MODEL", "large-v2")
-    whisperx_device: str = os.environ.get("WHISPERX_DEVICE", "auto")
-    whisperx_compute_type: str = os.environ.get("WHISPERX_COMPUTE_TYPE", "auto")
-    whisperx_batch_size: Optional[int] = _env_int("WHISPERX_BATCH_SIZE")
-
-
 
 class SelectTree(Tree[Path]):
     """Tree 기본 space/left/right 동작을 완전히 덮어써서 NERDTree처럼 동작시키는 Tree."""

@@ -20,7 +20,7 @@ def test_release_gate_script_runs_required_checks_and_creates_zip() -> None:
 
     required = [
         "python3 -m pytest -q",
-        "python3 -m py_compile",
+        "python3 -m compileall -q audilog",
         "flutter analyze",
         "flutter test",
         "dart format --set-exit-if-changed lib test",
@@ -47,20 +47,8 @@ def test_release_document_names_credential_bound_distribution_steps() -> None:
 def test_release_script_bundles_python_worker_dependencies() -> None:
     contents = RELEASE_SCRIPT.read_text()
 
-    for filename in [
-        "bridge_worker.py",
-        "app_config.py",
-        "bridge_protocol.py",
-        "job_queue.py",
-        "processing_pipeline.py",
-        "readiness.py",
-        "path_utils.py",
-        "whisperx_runner.py",
-        "sherpa_diarizer.py",
-        "speaker_merge.py",
-        "speaker_writers.py",
-    ]:
-        assert filename in contents
+    assert 'cp "$ROOT_DIR/bridge_worker.py"' in contents
+    assert 'rsync -a --exclude __pycache__ "$ROOT_DIR/audilog"' in contents
     assert "audilog_worker" in contents
 
 

@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from path_utils import is_safe_path, safe_name
+from audilog.core.path_utils import is_safe_path, safe_name
 
 LANGUAGE_CODES = {
     "Korean": "ko", "English": "en", "Japanese": "ja", "Chinese": "zh",
@@ -123,10 +123,10 @@ def process_video(
     if cfg.engine != "whisperx":
         raise ProcessingPipelineError(f"지원하지 않는 엔진: {cfg.engine}")
 
-    from sherpa_diarizer import options_from_env, run_sherpa_diarization
-    from speaker_merge import assign_speakers
-    from speaker_writers import write_speaker_json, write_speaker_txt, write_whisperx_json
-    from whisperx_runner import WhisperXOptions, run_whisperx_transcribe_align, validate_whisperx_task
+    from audilog.diarization.sherpa_diarizer import options_from_env, run_sherpa_diarization
+    from audilog.diarization.speaker_merge import assign_speakers
+    from audilog.diarization.speaker_writers import write_speaker_json, write_speaker_txt, write_whisperx_json
+    from audilog.diarization.whisperx_runner import WhisperXOptions, run_whisperx_transcribe_align, validate_whisperx_task
 
     validate_whisperx_task(cfg.task)
     wav_path = per_file_dir / f"{stem}.wav"

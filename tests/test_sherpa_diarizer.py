@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sherpa_diarizer import (
+from audilog.diarization.sherpa_diarizer import (
     SherpaDiarizationError,
     SherpaDiarizationOptions,
     parse_speaker_hint,
@@ -64,7 +64,7 @@ class SherpaDiarizerTests(unittest.TestCase):
             old = sys.modules.get("sherpa_onnx")
             sys.modules["sherpa_onnx"] = fake
             try:
-                from sherpa_diarizer import run_sherpa_diarization
+                from audilog.diarization.sherpa_diarizer import run_sherpa_diarization
                 options = SherpaDiarizationOptions(segmentation_model=seg, embedding_model=emb)
                 with self.assertRaises(SherpaDiarizationError) as ctx:
                     run_sherpa_diarization(wav_path, options)
@@ -130,7 +130,7 @@ class SherpaDiarizerTests(unittest.TestCase):
             old = sys.modules.get("sherpa_onnx")
             sys.modules["sherpa_onnx"] = fake
             try:
-                from sherpa_diarizer import run_sherpa_diarization
+                from audilog.diarization.sherpa_diarizer import run_sherpa_diarization
                 options = SherpaDiarizationOptions(segmentation_model=seg, embedding_model=emb)
                 with self.assertRaises(SherpaDiarizationError) as ctx:
                     run_sherpa_diarization(wav_path, options)
